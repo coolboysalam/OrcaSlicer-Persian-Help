@@ -41,8 +41,11 @@ function Set-Language {
     $labels = if ($fa) { @('شناسایی','انتخاب مسیر','نصب','بازیابی','بررسی نسخه‌ها') } else { @('Detect','Browse','Install','Restore','Check releases') }
     $i = 0
     foreach ($key in @('scan','browse','install','restore','updates')) { $buttons[$key].Text = $labels[$i]; $i++ }
-    $form.RightToLeft = if ($fa) { 'Yes' } else { 'No' }
-    $form.RightToLeftLayout = $fa
+    # Avoid recreating the visible WinForms window handle during language changes.
+    $rtl = if ($fa) { [Windows.Forms.RightToLeft]::Yes } else { [Windows.Forms.RightToLeft]::No }
+    foreach ($key in $buttons.Keys) { $buttons[$key].RightToLeft = $rtl }
+    $log.RightToLeft = $rtl
+    $form.Text = if ($fa) { 'فارسی‌ساز راهنمای OrcaSlicer - Universal V4' } else { 'OrcaSlicer Persian Help Universal V4' }
 }
 function Assert-CatalogWritable([string]$dir) {
     $target = Join-Path $dir 'resources/i18n/en/OrcaSlicer.mo'
@@ -69,7 +72,13 @@ function Invoke-Catalog([bool]$restore) {
         $log.AppendText(($result | Out-String))
     } catch { $log.AppendText("$($_.Exception.Message)`r`n") }
 }
-$lang.Add_SelectedIndexChanged({ Set-Language })
+$lang.Add_SelectedIndexChanged({
+    try { Set-Language } catch {
+        $message = $_ | Out-String
+        $log.AppendText($message)
+        try { Add-Content -LiteralPath (Join-Path $PSScriptRoot 'installer.log') -Value $message } catch {}
+    }
+})
 $buttons.scan.Add_Click({ try { Refresh-List } catch { $log.AppendText("$($_.Exception.Message)`r`n") } })
 $buttons.browse.Add_Click({
     $dialog = New-Object Windows.Forms.FolderBrowserDialog
