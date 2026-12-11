@@ -36,9 +36,12 @@ jobs:
           }
       - name: Build preview catalogs
         run: python universal/build_preview.py
+      - name: Generate preview manifest
+        run: python universal/prepare_manifest.py
       - uses: actions/upload-artifact@v4
         with:
           name: universal-audit-preview
           path: |
+            universal/manifest-preview.json
             universal/*audit*.json
             universal/payloads/
