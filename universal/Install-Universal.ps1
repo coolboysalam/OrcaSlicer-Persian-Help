@@ -8,6 +8,7 @@ if (Get-Process -Name 'orca-slicer','OrcaSlicer' -ErrorAction SilentlyContinue) 
 $detected = @(& (Join-Path $PSScriptRoot 'Detect-OrcaSlicer.ps1') -InstallDir $InstallDir)
 if ($detected.Count -ne 1 -or -not $detected[0].Version) { throw 'Cannot identify a unique stable installation.' }
 $d = $detected[0]
+if ($d.InstallationType -eq 'store' -or $d.InstallDir -match '(?i)[\\/]WindowsApps[\\/]') { throw 'Microsoft Store installations are read-only.' }
 $manifest = Get-Content -LiteralPath (Join-Path $PSScriptRoot 'manifest.json') -Raw | ConvertFrom-Json
 $target = Join-Path $d.InstallDir 'resources/i18n/en/OrcaSlicer.mo'
 if (-not (Test-Path -LiteralPath $target -PathType Leaf)) { throw 'English catalog not found.' }
