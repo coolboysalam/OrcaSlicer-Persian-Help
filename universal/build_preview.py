@@ -28,14 +28,20 @@ def encode_mo(entries):
 def main():
     with (ROOT/"payloads/2.5.0/OrcaSlicer.mo").open("rb") as f:
         base = gettext.GNUTranslations(f)._catalog
-    if any(not isinstance(k,str) or not isinstance(v,str) for k,v in base.items()):
-        raise ValueError("Plural or unsupported catalog entries require explicit handling")
+    # Preserve raw MO records, including plural originals and contextual keys.
+    raw = (ROOT/"payloads/2.5.0/OrcaSlicer.mo").read_bytes()
+    endian = "<" if raw[:4] == b"\xde\x12\x04\x95" else ">"
+    _, _, n, ot, tt = struct.unpack_from(endian+"5I",raw)
+    def record(table,i):
+        length, offset = struct.unpack_from(endian+"II",raw,table+8*i)
+        return raw[offset:offset+length].decode("utf-8")
+    records = {record(ot,i):record(tt,i) for i in range(n)}
     patch = json.loads((ROOT/"translations-2.5.3.json").read_text(encoding="utf-8"))["translations"]
     report = {}
     for version in ("2.5.1","2.5.2","2.5.3"):
         upstream = keys(ROOT/f"{version}.pot")
         # Retain legacy entries absent from POT for manual review; never activate automatically.
-        entries = dict(base)
+        entries = dict(records)
         applied = {k:v for k,v in patch.items() if k in upstream}
         entries.update(applied)
         data = encode_mo(entries)
@@ -43,8 +49,8 @@ def main():
         dest.parent.mkdir(parents=True,exist_ok=True)
         dest.write_bytes(data)
         with dest.open("rb") as f:
-            assert gettext.GNUTranslations(f)._catalog == entries
-        report[version] = {"sha256":hashlib.sha256(data).hexdigest(),"entries":len(entries),"applied":list(applied),"legacy_absent_from_pot":sorted(set(base)-upstream-{""}),"status":"preview-not-approved"}
+            assert gettext.GNUTranslations(f)._catalog == {**base, **applied}
+        report[version] = {"sha256":hashlib.sha256(data).hexdigest(),"entries":len(entries),"applied":list(applied),"legacy_absent_from_pot":sorted(set(records)-upstream-{""}),"status":"preview-not-approved"}
     (ROOT/"build-audit.json").write_text(json.dumps(report,ensure_ascii=False,indent=2),encoding="utf-8")
 if __name__ == "__main__":
     main()
