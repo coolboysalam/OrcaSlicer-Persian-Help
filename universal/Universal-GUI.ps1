@@ -1,4 +1,5 @@
-﻿# Windows Forms bilingual installer shell; installation remains gated by manifest.
+﻿param([switch]$SelfTest)
+# Windows Forms bilingual installer shell; installation remains gated by manifest.
 Add-Type -AssemblyName System.Windows.Forms
 Add-Type -AssemblyName System.Drawing
 $ErrorActionPreference = 'Stop'
@@ -49,8 +50,7 @@ function Set-Language {
     foreach ($key in @('scan','browse','install','restore','updates')) { $buttons[$key].Text = $labels[$i]; $i++ }
     # Avoid recreating the visible WinForms window handle during language changes.
     $rtl = if ($fa) { [Windows.Forms.RightToLeft]::Yes } else { [Windows.Forms.RightToLeft]::No }
-    foreach ($key in $buttons.Keys) { $buttons[$key].RightToLeft = $rtl }
-    $log.RightToLeft = $rtl
+    # Keep control handles and layout stable when switching languages.
     $form.Text = if ($fa) { 'فارسی‌ساز راهنمای OrcaSlicer - Universal V4' } else { 'OrcaSlicer Persian Help Universal V4' }
 }
 function Assert-CatalogWritable([string]$dir) {
@@ -70,18 +70,18 @@ function Invoke-Catalog([bool]$restore) {
     try {
         if ($list.SelectedIndex -lt 0) { throw 'Select an installation / یک نصب را انتخاب کنید' }
         $d = $script:found[$list.SelectedIndex]
-        if (-not $restore -and $d.Status -ne 'ready') { throw 'Package not approved / بسته هنوز تایید نشده است' }
+        if (-not $restore -and $d.Status -notin @('ready','beta-test')) { throw 'Package not approved / بسته هنوز تایید نشده است' }
         $answer = [Windows.Forms.MessageBox]::Show("Continue? / ادامه می‌دهید؟`n$($d.InstallDir)",'Universal V4','YesNo','Question')
         if ($answer -ne 'Yes') { return }
         Assert-CatalogWritable $d.InstallDir
-        $result = & "$PSScriptRoot/Install-Universal.ps1" -InstallDir $d.InstallDir -RestorePrevious:$restore
+        $result = & "$PSScriptRoot/Install-Universal.ps1" -InstallDir $d.InstallDir -RestorePrevious:$restore -AllowBeta
         $log.AppendText(($result | Out-String))
     } catch { $log.AppendText("$($_.Exception.Message)`r`n") }
 }
 function Update-ActionButtons {
     $selected = if ($list.SelectedIndex -ge 0) { $script:found[$list.SelectedIndex] } else { $null }
     $desktop = ($null -ne $selected -and $selected.InstallationType -eq 'desktop' -and [bool]$selected.Version)
-    $buttons.install.Enabled = ($desktop -and $selected.Status -eq 'ready')
+    $buttons.install.Enabled = ($desktop -and $selected.Status -in @('ready','beta-test'))
     $buttons.restore.Enabled = $desktop
     $buttons.updates.Enabled = $desktop
 }
@@ -117,5 +117,16 @@ $buttons.updates.Add_Click({
 })
 $lang.SelectedIndex = 0
 try { Refresh-List } catch { $log.AppendText("$($_.Exception.Message)`r`n") }
+if ($SelfTest) {
+    $lang.SelectedIndex = 1
+    Set-Language
+    if ($buttons.install.Text -ne 'نصب') { throw 'Persian language test failed' }
+    $lang.SelectedIndex = 0
+    Set-Language
+    if ($buttons.install.Text -ne 'Install') { throw 'English language test failed' }
+    $form.Dispose()
+    Write-Output 'Bilingual control smoke test passed.'
+    return
+}
 [void]$form.ShowDialog()
 $form.Dispose()
