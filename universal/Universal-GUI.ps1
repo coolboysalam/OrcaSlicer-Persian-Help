@@ -33,7 +33,13 @@ function Refresh-List([string]$dir) {
     if ($dir) { $script:found = @(& "$PSScriptRoot/Detect-OrcaSlicer.ps1" -InstallDir $dir) }
     else { $script:found = @(& "$PSScriptRoot/Detect-OrcaSlicer.ps1") }
     foreach ($d in $script:found) { [void]$list.Items.Add("$($d.ProductVersion) | $($d.Status) | $($d.InstallDir)") }
-    if ($list.Items.Count) { $list.SelectedIndex = 0 }
+    if ($list.Items.Count) {
+        $index = 0
+        for ($j=0; $j -lt $script:found.Count; $j++) {
+            if ($script:found[$j].InstallationType -eq 'desktop' -and $script:found[$j].Version) { $index = $j; break }
+        }
+        $list.SelectedIndex = $index
+    }
     else { $log.AppendText("No installation found / نصب پیدا نشد`r`n") }
 }
 function Set-Language {
@@ -72,6 +78,15 @@ function Invoke-Catalog([bool]$restore) {
         $log.AppendText(($result | Out-String))
     } catch { $log.AppendText("$($_.Exception.Message)`r`n") }
 }
+function Update-ActionButtons {
+    $selected = if ($list.SelectedIndex -ge 0) { $script:found[$list.SelectedIndex] } else { $null }
+    $desktop = ($null -ne $selected -and $selected.InstallationType -eq 'desktop' -and [bool]$selected.Version)
+    $buttons.install.Enabled = ($desktop -and $selected.Status -eq 'ready')
+    $buttons.restore.Enabled = $desktop
+    $buttons.updates.Enabled = $desktop
+}
+$list.Add_SelectedIndexChanged({ Update-ActionButtons })
+Update-ActionButtons
 $lang.Add_SelectedIndexChanged({
     try { Set-Language } catch {
         $message = $_ | Out-String
