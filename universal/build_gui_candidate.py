@@ -18,6 +18,16 @@ def main():
             labels.add(''.join(ast.literal_eval(s) for s in re.findall(r'"(?:\\.|[^"\\])*"',m[1])))
         except (ValueError,SyntaxError):
             continue
+    # Reviewed explanatory strings, not short UI labels or validation errors.
+    reviewed_help = {
+        "Drives every sliced path. Always tool 1 — use Tool 1 Position above to choose which corner of the bed it occupies. It cannot be moved from the grid.",
+        "The Type 1 prime tower takes the prime volume from each filament, on its Multimaterial page.",
+        "Select wipe tower Type 1 in the printer settings to use this setting.",
+        "Select wipe tower Type 1 on a printer whose extruder holds more than one nozzle to use this setting.",
+        "Bed temperature when the Cool Plate SuperTack is installed. A value of 0 means the filament does not support printing on the Cool Plate SuperTack."
+    }
+    restored = reviewed_help & set(report['groups']['pot_only'])
+    allowed |= restored
     shared = allowed & labels
     allowed -= shared
     print('GUI_SHARED_LABELS',json.dumps(sorted(shared),ensure_ascii=True))
@@ -37,7 +47,7 @@ def main():
     dest.write_bytes(encode_mo(entries))
     with dest.open('rb') as f:
         assert gettext.GNUTranslations(f)._catalog == entries
-    result = dict(shared_labels=sorted(shared),allowed=sorted(allowed),included=len(entries)-1,excluded=sorted(excluded),status='candidate-not-approved')
+    result = dict(reviewed_help_candidates=sorted(restored),shared_labels=sorted(shared),allowed=sorted(allowed),included=len(entries)-1,excluded=sorted(excluded),status='candidate-not-approved')
     (ROOT/'gui-candidate-audit.json').write_text(json.dumps(result,ensure_ascii=False,indent=2),encoding='utf-8')
     print('GUI_CANDIDATE',len(entries)-1,'excluded',len(excluded))
 if __name__ == '__main__':
