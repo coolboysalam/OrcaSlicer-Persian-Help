@@ -36,9 +36,14 @@ def main():
         length, offset = struct.unpack_from(endian+"II",raw,table+8*i)
         return raw[offset:offset+length].decode("utf-8")
     records = {record(ot,i):record(tt,i) for i in range(n)}
+    corrections = {k:v.replace("۱۵ تا ۲۵%%","۱۵ تا ۲۵ درصد") for k,v in records.items()
+                   if k.startswith("Fuzzy skin generation mode. Works only with Arachne!") and "۱۵ تا ۲۵%%" in v and "\x00" not in k}
+    assert len(corrections) == 1, "Expected exactly one reviewed Fuzzy Skin correction"
+    records.update(corrections)
+    base.update(corrections)
     patch = json.loads((ROOT/"translations-2.5.3.json").read_text(encoding="utf-8"))["translations"]
     report = {}
-    for version in ("2.5.1","2.5.2","2.5.3"):
+    for version in ("2.5.0","2.5.1","2.5.2","2.5.3"):
         upstream = keys(ROOT/f"{version}.pot")
         # Retain legacy entries absent from POT for manual review; never activate automatically.
         entries = dict(records)
