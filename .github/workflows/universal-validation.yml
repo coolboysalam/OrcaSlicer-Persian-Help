@@ -1,0 +1,42 @@
+name: Universal V4 validation
+on:
+  push:
+    branches: [universal-v4]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Validate PowerShell syntax
+        shell: pwsh
+        run: |
+          Get-ChildItem universal -Filter *.ps1 | ForEach-Object {
+            $tokens = $null
+            $errors = $null
+            [System.Management.Automation.Language.Parser]::ParseFile($_.FullName,[ref]$tokens,[ref]$errors) | Out-Null
+            if ($errors.Count) { throw ($errors | Out-String) }
+          }
+      - name: Extract legacy catalogs
+        run: python universal/prepare_legacy.py
+      - name: Compare upstream catalogs
+        shell: pwsh
+        run: |
+          foreach ($v in @('2.5.0','2.5.1','2.5.2','2.5.3')) {
+            Invoke-WebRequest "https://raw.githubusercontent.com/OrcaSlicer/OrcaSlicer/v$v/localization/i18n/OrcaSlicer.pot" -OutFile "universal/$v.pot"
+          }
+          foreach ($v in @('2.5.1','2.5.2','2.5.3')) {
+            python universal/audit_catalog.py universal/2.5.0.pot "universal/$v.pot" universal/payloads/2.5.0/OrcaSlicer.mo --report "universal/audit-$v.json"
+            if ($LASTEXITCODE) { throw "Audit failed: $v" }
+          }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: universal-audit-preview
+          path: |
+            universal/*audit*.json
+            universal/payloads/
