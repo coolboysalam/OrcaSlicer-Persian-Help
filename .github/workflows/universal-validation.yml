@@ -36,6 +36,8 @@ jobs:
           }
       - name: Build preview catalogs
         run: python universal/build_preview.py
+      - name: Audit Persian placeholders
+        run: python universal/audit_placeholders.py
       - name: Generate preview manifest
         run: python universal/prepare_manifest.py
       - name: Test manifest signature security
