@@ -19,7 +19,7 @@ if ($RestorePrevious) {
     $source = $backup
     if (-not (Test-Path -LiteralPath $backupHash -PathType Leaf)) { throw 'Backup checksum missing.' }
     $expected = (Get-Content -LiteralPath $backupHash -Raw).Trim()
-    if ($expected -notmatch '^[a-fA-F0-9]{64}
+    if ($expected -notmatch '^[a-fA-F0-9]{64}$') { throw 'Invalid backup checksum.' }
 } else {
     $entry = $manifest.versions.PSObject.Properties[$d.Version]
     if (-not $entry -or $entry.Value.status -ne 'ready') { throw 'No audited package for this exact version.' }
@@ -41,33 +41,6 @@ try {
         Copy-Item -LiteralPath $rollback -Destination $backup
         (Get-FileHash -LiteralPath $backup -Algorithm SHA256).Hash | Set-Content -LiteralPath $backupHash -Encoding ASCII
     }
-    Remove-Item -LiteralPath $rollback -ErrorAction SilentlyContinue
-    Write-Output 'Catalog operation completed.'
-} catch {
-    if (Test-Path -LiteralPath $rollback -PathType Leaf) { [IO.File]::Replace($rollback, $target, $null) }
-    throw
-} finally {
-    if (Test-Path -LiteralPath $stage) { Remove-Item -LiteralPath $stage -ErrorAction SilentlyContinue }
-}
-) { throw 'Invalid backup checksum.' }
-} else {
-    $entry = $manifest.versions.PSObject.Properties[$d.Version]
-    if (-not $entry -or $entry.Value.status -ne 'ready') { throw 'No audited package for this exact version.' }
-    $expected = [string]$entry.Value.sha256
-    if ($expected -notmatch '^[a-fA-F0-9]{64}$') { throw 'Invalid package hash.' }
-    $source = Join-Path $PSScriptRoot ("payloads/" + $d.Version + "/OrcaSlicer.mo")
-    if (-not (Test-Path -LiteralPath $source -PathType Leaf)) { throw 'Offline package missing.' }
-}
-if ((Get-FileHash -LiteralPath $source -Algorithm SHA256).Hash -ne $expected) { throw 'Source hash mismatch.' }
-if (-not $PSCmdlet.ShouldProcess($target, 'Replace English help catalog')) { return }
-$rollback = "$target.universal-$([guid]::NewGuid().ToString('N')).rollback"
-try {
-    Copy-Item -LiteralPath $source -Destination $stage
-    if ((Get-FileHash -LiteralPath $stage -Algorithm SHA256).Hash -ne $expected) { throw 'Staging hash mismatch.' }
-    if (Get-Process -Name 'orca-slicer','OrcaSlicer' -ErrorAction SilentlyContinue) { throw 'OrcaSlicer is running.' }
-    [IO.File]::Replace($stage, $target, $rollback)
-    if ((Get-FileHash -LiteralPath $target -Algorithm SHA256).Hash -ne $expected) { throw 'Installed hash mismatch.' }
-    if (-not $RestorePrevious) { Copy-Item -LiteralPath $rollback -Destination $backup -Force }
     Remove-Item -LiteralPath $rollback -ErrorAction SilentlyContinue
     Write-Output 'Catalog operation completed.'
 } catch {
