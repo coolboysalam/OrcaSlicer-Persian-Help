@@ -39,6 +39,16 @@ param([string]$InstallDir)
     Assert-Rejected { & "$engine/Install-Universal.ps1" -InstallDir $app }
     & "$engine/Install-Universal.ps1" -InstallDir $app -RestorePrevious
     Assert-Hash $target $original
+    Copy-Item "$PSScriptRoot/payloads/2.5.3/OrcaSlicer.mo" $payload -Force
+    $manifest.versions['2.5.3'].status = 'beta-test'
+    $manifest.versions['2.5.3'].sha256 = (Get-FileHash $payload).Hash
+    Save-Manifest
+    Assert-Rejected { & "$engine/Install-Universal.ps1" -InstallDir $app }
+    & "$engine/Install-Universal.ps1" -InstallDir $app -AllowBeta
+    Assert-Hash $target $manifest.versions['2.5.3'].sha256
+    & "$engine/Install-Universal.ps1" -InstallDir $app -RestorePrevious
+    Assert-Hash $target $original
+    Write-Output 'Actual Beta MO payload install and restore passed in temporary fixture.'
     [IO.File]::WriteAllText($backup,'corrupted backup')
     Assert-Rejected { & "$engine/Install-Universal.ps1" -InstallDir $app -RestorePrevious }
     Assert-Hash $target $original
