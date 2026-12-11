@@ -1,12 +1,12 @@
 [Setup]
 AppId=OrcaSlicerPersianHelpUniversal
 AppName=OrcaSlicer Persian Help Universal
-AppVersion=4.0.0-beta2
+AppVersion=4.0.0-beta3
 AppPublisher=Omid Taheri (coolboysalam)
 DefaultDirName={localappdata}\OrcaPersianHelpUniversal
 PrivilegesRequired=lowest
 OutputDir=dist
-OutputBaseFilename=OrcaSlicer-Persian-Help-Universal-V4-beta2-preview
+OutputBaseFilename=OrcaSlicer-Persian-Help-Universal-V4-beta3-preview
 Compression=lzma2
 SolidCompression=yes
 WizardStyle=modern
