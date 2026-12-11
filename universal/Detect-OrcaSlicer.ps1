@@ -2,6 +2,16 @@
 param([string]$InstallDir)
 $ErrorActionPreference = 'Stop'
 $manifest = Get-Content -LiteralPath (Join-Path $PSScriptRoot 'manifest.json') -Raw | ConvertFrom-Json
+function Get-OrcaRegistryRecords {
+    foreach ($key in @('HKLM:/SOFTWARE/Microsoft/Windows/CurrentVersion/Uninstall/*','HKLM:/SOFTWARE/WOW6432Node/Microsoft/Windows/CurrentVersion/Uninstall/*','HKCU:/SOFTWARE/Microsoft/Windows/CurrentVersion/Uninstall/*')) {
+        foreach ($record in @(Get-ItemProperty $key -ErrorAction SilentlyContinue | Where-Object { $_.DisplayName -eq 'OrcaSlicer' })) {
+            $location = $record.InstallLocation
+            if (-not $location -and $record.UninstallString -match '^\s*"([^"]+\\Uninstall\.exe)"(?:\s|$)') { $location = Split-Path $Matches[1] -Parent }
+            if ($location) { [pscustomobject]@{ Location=$location.TrimEnd('\'); Version=$record.DisplayVersion } }
+        }
+    }
+}
+$registry = @(Get-OrcaRegistryRecords)
 $paths = @()
 $store = @{}
 if (Get-Command Get-AppxPackage -ErrorAction SilentlyContinue) {
@@ -15,9 +25,7 @@ if ($InstallDir) { $paths += $InstallDir } else {
     foreach ($root in @($env:ProgramFiles, [Environment]::GetEnvironmentVariable('ProgramFiles(x86)'), $env:LOCALAPPDATA)) {
         if ($root) { $paths += (Join-Path $root 'OrcaSlicer'); $paths += (Join-Path $root 'Programs/OrcaSlicer') }
     }
-    foreach ($key in @('HKLM:/SOFTWARE/Microsoft/Windows/CurrentVersion/Uninstall/*','HKLM:/SOFTWARE/WOW6432Node/Microsoft/Windows/CurrentVersion/Uninstall/*','HKCU:/SOFTWARE/Microsoft/Windows/CurrentVersion/Uninstall/*')) {
-        Get-ItemProperty $key -ErrorAction SilentlyContinue | Where-Object { $_.DisplayName -like 'OrcaSlicer*' -and $_.InstallLocation } | ForEach-Object { $paths += $_.InstallLocation }
-    }
+    $paths += @($registry | ForEach-Object { $_.Location })
     Get-Process -Name 'orca-slicer','OrcaSlicer' -ErrorAction SilentlyContinue | ForEach-Object { if ($_.Path) { $paths += (Split-Path $_.Path -Parent) } }
 }
 $seen = @{}
@@ -44,9 +52,7 @@ foreach ($dir in $paths) {
             $source = 'FileVersion'
         }
         if (-not $raw -and $kind -eq 'desktop') {
-            $records = @(foreach ($key in @('HKLM:/SOFTWARE/Microsoft/Windows/CurrentVersion/Uninstall/*','HKLM:/SOFTWARE/WOW6432Node/Microsoft/Windows/CurrentVersion/Uninstall/*','HKCU:/SOFTWARE/Microsoft/Windows/CurrentVersion/Uninstall/*')) {
-                Get-ItemProperty $key -ErrorAction SilentlyContinue | Where-Object { $_.DisplayName -like 'OrcaSlicer*' -and $_.InstallLocation -and $_.InstallLocation.TrimEnd('\') -eq $parent.TrimEnd('\') -and $_.DisplayVersion } | ForEach-Object { $_.DisplayVersion }
-            })
+            $records = @($registry | Where-Object { $_.Location -eq $parent.TrimEnd('\') -and $_.Version } | ForEach-Object { $_.Version })
             $records = @($records | Sort-Object -Unique)
             if ($records.Count -eq 1) { $raw = $records[0]; $source = 'UninstallRegistry' }
         }
