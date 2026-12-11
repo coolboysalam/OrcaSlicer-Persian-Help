@@ -44,6 +44,8 @@ jobs:
           Invoke-WebRequest "https://raw.githubusercontent.com/OrcaSlicer/OrcaSlicer/v2.5.3/src/libslic3r/PrintConfig.cpp" -OutFile universal/PrintConfig-2.5.3.cpp
           python universal/audit_source.py
           if ($LASTEXITCODE) { throw 'Source audit failed' }
+      - name: Build isolated GUI candidate
+        run: python universal/build_gui_candidate.py
       - name: Generate preview manifest
         run: python universal/prepare_manifest.py
       - name: Test manifest signature security
@@ -67,3 +69,4 @@ jobs:
             universal/manifest-preview.json
             universal/*audit*.json
             universal/payloads/
+            universal/gui-candidate/
