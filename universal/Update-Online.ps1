@@ -4,6 +4,7 @@ $ErrorActionPreference = 'Stop'
 $d = @(& "$PSScriptRoot/Detect-OrcaSlicer.ps1" -InstallDir $InstallDir)
 if ($d.Count -ne 1 -or $d[0].Version -notmatch '^\d+\.\d+\.\d+$') { throw 'Unknown OrcaSlicer version.' }
 $v = $d[0].Version
+if ($d[0].InstallationType -eq 'store' -or $d[0].InstallDir -match '(?i)[\\/]WindowsApps[\\/]') { throw 'Microsoft Store installations are read-only.' }
 $repo = 'coolboysalam/OrcaSlicer-Persian-Help'
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
 $release = Invoke-RestMethod -Uri "https://api.github.com/repos/$repo/releases/latest" -Headers @{'User-Agent'='OrcaPersianHelp-V4'} -TimeoutSec 30
