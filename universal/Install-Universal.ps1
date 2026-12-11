@@ -1,7 +1,8 @@
 [CmdletBinding(SupportsShouldProcess)]
 param(
     [Parameter(Mandatory)][string]$InstallDir,
-    [switch]$RestorePrevious
+    [switch]$RestorePrevious,
+    [switch]$AllowBeta
 )
 $ErrorActionPreference = 'Stop'
 if (Get-Process -Name 'orca-slicer','OrcaSlicer' -ErrorAction SilentlyContinue) { throw 'Close OrcaSlicer first.' }
@@ -23,7 +24,7 @@ if ($RestorePrevious) {
     if ($expected -notmatch '^[a-fA-F0-9]{64}$') { throw 'Invalid backup checksum.' }
 } else {
     $entry = $manifest.versions.PSObject.Properties[$d.Version]
-    if (-not $entry -or $entry.Value.status -ne 'ready') { throw 'No audited package for this exact version.' }
+    if (-not $entry -or ($entry.Value.status -ne 'ready' -and -not ($AllowBeta -and $d.Version -eq '2.5.3' -and $entry.Value.status -eq 'beta-test'))) { throw 'No audited package for this exact version.' }
     $expected = [string]$entry.Value.sha256
     if ($expected -notmatch '^[a-fA-F0-9]{64}$') { throw 'Invalid package hash.' }
     $source = Join-Path $PSScriptRoot ("payloads/" + $d.Version + "/OrcaSlicer.mo")
