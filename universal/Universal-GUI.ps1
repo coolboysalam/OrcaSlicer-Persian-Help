@@ -63,7 +63,19 @@ $buttons.browse.Add_Click({
 })
 $buttons.install.Add_Click({ Invoke-Catalog $false })
 $buttons.restore.Add_Click({ Invoke-Catalog $true })
-$buttons.updates.Add_Click({ Start-Process 'https://github.com/coolboysalam/OrcaSlicer-Persian-Help/releases' })
+$buttons.updates.Add_Click({
+    try {
+        if ($list.SelectedIndex -lt 0) { throw 'Select an installation / یک نصب را انتخاب کنید' }
+        $d = $script:found[$list.SelectedIndex]
+        $result = & "$PSScriptRoot/Update-Online.ps1" -InstallDir $d.InstallDir
+        $log.AppendText(($result | Out-String))
+        if (($result | Out-String) -match '^Available:') {
+            if ([Windows.Forms.MessageBox]::Show('Download and install? / دانلود و نصب شود؟','Universal V4','YesNo','Question') -eq 'Yes') {
+                $log.AppendText((& "$PSScriptRoot/Update-Online.ps1" -InstallDir $d.InstallDir -Apply | Out-String))
+            }
+        }
+    } catch { $log.AppendText("$($_.Exception.Message)`r`n") }
+})
 $lang.SelectedIndex = 0
 try { Refresh-List } catch { $log.AppendText("$($_.Exception.Message)`r`n") }
 [void]$form.ShowDialog()
