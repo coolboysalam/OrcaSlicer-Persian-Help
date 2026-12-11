@@ -33,6 +33,8 @@ def main():
             catalog = gettext.GNUTranslations(f)._catalog
         report[version] = audit(catalog, keys(ROOT/f'{version}.pot'))
         print(version, 'Persian records:', report[version]['persian_records'], 'placeholder discrepancies:', len(report[version]['placeholder_mismatches']), 'absent keys:', len(report[version]['absent_from_upstream']))
+    for issue in report['2.5.3']['placeholder_mismatches']:
+        print('REVIEW_253', json.dumps(issue, ensure_ascii=True))
     (ROOT/'placeholder-audit.json').write_text(json.dumps(report,ensure_ascii=False,indent=2),encoding='utf-8')
 if __name__ == '__main__':
     main()
