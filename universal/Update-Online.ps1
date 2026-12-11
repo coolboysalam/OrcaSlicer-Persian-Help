@@ -27,6 +27,12 @@ try {
     $floor = [version]$trust.minimumRelease
     $localVersion = [version]($local.installerVersion -replace '-.*$','')
     if ($localVersion -gt $floor) { $floor = $localVersion }
+    $stateDir = Join-Path $env:LOCALAPPDATA 'OrcaPersianHelpUniversal/state'
+    $statePath = Join-Path $stateDir "$v.version"
+    if (Test-Path -LiteralPath $statePath) {
+        $previous = [version](Get-Content -LiteralPath $statePath -Raw).Trim()
+        if ($previous -gt $floor) { $floor = $previous }
+    }
     if ([version]$release.tag_name.Substring(1) -lt $floor) { throw 'Release downgrade rejected.' }
     $sa = Get-Asset 'manifest.sig' 16384
     Invoke-WebRequest -UseBasicParsing -Uri $sa.browser_download_url -OutFile "$tmp/manifest.sig" -TimeoutSec 30
@@ -48,6 +54,13 @@ try {
     if ((Get-Item $file).Length -ne $a.size -or (Get-FileHash $file -Algorithm SHA256).Hash -ne $e.Value.sha256) { throw 'Downloaded catalog verification failed.' }
     foreach ($script in @('Detect-OrcaSlicer.ps1','Install-Universal.ps1')) { Copy-Item -LiteralPath (Join-Path $PSScriptRoot $script) -Destination $tmp }
     & "$tmp/Install-Universal.ps1" -InstallDir $InstallDir
+    New-Item -ItemType Directory -Path $stateDir -Force | Out-Null
+    $stateTemp = Join-Path $stateDir ([guid]::NewGuid().ToString('N') + '.tmp')
+    try {
+        [IO.File]::WriteAllText($stateTemp,$release.tag_name.Substring(1))
+        if (Test-Path -LiteralPath $statePath) { [IO.File]::Replace($stateTemp,$statePath,$null) }
+        else { [IO.File]::Move($stateTemp,$statePath) }
+    } finally { if (Test-Path -LiteralPath $stateTemp) { Remove-Item -LiteralPath $stateTemp -Force } }
 } finally {
     if (Test-Path -LiteralPath $tmp) { Remove-Item -LiteralPath $tmp -Recurse -Force }
 }
