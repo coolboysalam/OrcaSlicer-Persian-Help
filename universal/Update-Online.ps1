@@ -7,7 +7,16 @@ $v = $d[0].Version
 if ($d[0].InstallationType -eq 'store' -or $d[0].InstallDir -match '(?i)[\\/]WindowsApps[\\/]') { throw 'Microsoft Store installations are read-only.' }
 $repo = 'coolboysalam/OrcaSlicer-Persian-Help'
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
-$release = Invoke-RestMethod -Uri "https://api.github.com/repos/$repo/releases/latest" -Headers @{'User-Agent'='OrcaPersianHelp-V4'} -TimeoutSec 30
+try {
+    $release = Invoke-RestMethod -Uri "https://api.github.com/repos/$repo/releases/latest" -Headers @{'User-Agent'='OrcaPersianHelp-V4'} -TimeoutSec 30
+} catch {
+    if ($_.Exception.Response -and [int]$_.Exception.Response.StatusCode -eq 404) {
+        if ($Apply) { throw 'No stable release available for installation.' }
+        Write-Output 'No stable release published yet. Beta builds are available through GitHub Actions. / هنوز نسخه پایدار منتشر نشده است.'
+        return
+    }
+    throw
+}
 if ($release.draft -or $release.prerelease -or $release.tag_name -notmatch '^v4\.\d+\.\d+$') { throw 'No stable Universal V4 release.' }
 function Get-Asset([string]$name,[long]$limit) {
     $a = @($release.assets | Where-Object { $_.name -ceq $name -and $_.state -eq 'uploaded' })
