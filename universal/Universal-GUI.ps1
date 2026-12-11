@@ -1,0 +1,70 @@
+﻿# Windows Forms bilingual installer shell; installation remains gated by manifest.
+Add-Type -AssemblyName System.Windows.Forms
+Add-Type -AssemblyName System.Drawing
+$ErrorActionPreference = 'Stop'
+$form = New-Object Windows.Forms.Form
+$form.Text = 'OrcaSlicer Persian Help Universal V4'
+$form.ClientSize = New-Object Drawing.Size(760,440)
+$form.StartPosition = 'CenterScreen'
+$lang = New-Object Windows.Forms.ComboBox
+$lang.DropDownStyle = 'DropDownList'
+[void]$lang.Items.AddRange(@('English','فارسی'))
+$lang.SetBounds(20,15,150,30)
+$list = New-Object Windows.Forms.ListBox
+$list.SetBounds(20,65,720,140)
+$log = New-Object Windows.Forms.TextBox
+$log.Multiline = $true
+$log.ReadOnly = $true
+$log.ScrollBars = 'Vertical'
+$log.SetBounds(20,260,720,145)
+$buttons = @{}
+$i = 0
+foreach ($key in @('scan','browse','install','restore','updates')) {
+    $b = New-Object Windows.Forms.Button
+    $b.SetBounds((20+145*$i),215,138,35)
+    $buttons[$key] = $b
+    $form.Controls.Add($b)
+    $i++
+}
+$form.Controls.AddRange(@($lang,$list,$log))
+$script:found = @()
+function Refresh-List([string]$dir) {
+    $list.Items.Clear()
+    if ($dir) { $script:found = @(& "$PSScriptRoot/Detect-OrcaSlicer.ps1" -InstallDir $dir) }
+    else { $script:found = @(& "$PSScriptRoot/Detect-OrcaSlicer.ps1") }
+    foreach ($d in $script:found) { [void]$list.Items.Add("$($d.ProductVersion) | $($d.Status) | $($d.InstallDir)") }
+    if ($list.Items.Count) { $list.SelectedIndex = 0 }
+    else { $log.AppendText("No installation found / نصب پیدا نشد`r`n") }
+}
+function Set-Language {
+    $fa = $lang.SelectedIndex -eq 1
+    $labels = if ($fa) { @('شناسایی','انتخاب مسیر','نصب','بازیابی','بررسی نسخه‌ها') } else { @('Detect','Browse','Install','Restore','Check releases') }
+    $i = 0
+    foreach ($key in @('scan','browse','install','restore','updates')) { $buttons[$key].Text = $labels[$i]; $i++ }
+    $form.RightToLeft = if ($fa) { 'Yes' } else { 'No' }
+    $form.RightToLeftLayout = $fa
+}
+function Invoke-Catalog([bool]$restore) {
+    try {
+        if ($list.SelectedIndex -lt 0) { throw 'Select an installation / یک نصب را انتخاب کنید' }
+        $d = $script:found[$list.SelectedIndex]
+        if (-not $restore -and $d.Status -ne 'ready') { throw 'Package not approved / بسته هنوز تایید نشده است' }
+        $answer = [Windows.Forms.MessageBox]::Show("Continue? / ادامه می‌دهید؟`n$($d.InstallDir)",'Universal V4','YesNo','Question')
+        if ($answer -ne 'Yes') { return }
+        $result = & "$PSScriptRoot/Install-Universal.ps1" -InstallDir $d.InstallDir -RestorePrevious:$restore
+        $log.AppendText(($result | Out-String))
+    } catch { $log.AppendText("$($_.Exception.Message)`r`n") }
+}
+$lang.Add_SelectedIndexChanged({ Set-Language })
+$buttons.scan.Add_Click({ try { Refresh-List } catch { $log.AppendText("$($_.Exception.Message)`r`n") } })
+$buttons.browse.Add_Click({
+    $dialog = New-Object Windows.Forms.FolderBrowserDialog
+    try { if ($dialog.ShowDialog() -eq 'OK') { Refresh-List $dialog.SelectedPath } } catch { $log.AppendText("$($_.Exception.Message)`r`n") } finally { $dialog.Dispose() }
+})
+$buttons.install.Add_Click({ Invoke-Catalog $false })
+$buttons.restore.Add_Click({ Invoke-Catalog $true })
+$buttons.updates.Add_Click({ Start-Process 'https://github.com/coolboysalam/OrcaSlicer-Persian-Help/releases' })
+$lang.SelectedIndex = 0
+try { Refresh-List } catch { $log.AppendText("$($_.Exception.Message)`r`n") }
+[void]$form.ShowDialog()
+$form.Dispose()
