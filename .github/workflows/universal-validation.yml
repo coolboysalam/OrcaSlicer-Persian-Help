@@ -38,6 +38,12 @@ jobs:
         run: python universal/build_preview.py
       - name: Audit Persian placeholders
         run: python universal/audit_placeholders.py
+      - name: Audit upstream tooltip source
+        shell: pwsh
+        run: |
+          Invoke-WebRequest "https://raw.githubusercontent.com/OrcaSlicer/OrcaSlicer/v2.5.3/src/libslic3r/PrintConfig.cpp" -OutFile universal/PrintConfig-2.5.3.cpp
+          python universal/audit_source.py
+          if ($LASTEXITCODE) { throw 'Source audit failed' }
       - name: Generate preview manifest
         run: python universal/prepare_manifest.py
       - name: Test manifest signature security
