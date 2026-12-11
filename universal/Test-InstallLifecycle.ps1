@@ -1,0 +1,46 @@
+$ErrorActionPreference = 'Stop'
+$tmp = Join-Path ([IO.Path]::GetTempPath()) ([guid]::NewGuid().ToString('N'))
+try {
+    $app = Join-Path $tmp 'app'
+    $engine = Join-Path $tmp 'engine'
+    $targetDir = Join-Path $app 'resources/i18n/en'
+    $payloadDir = Join-Path $engine 'payloads/2.5.3'
+    New-Item -ItemType Directory -Path $targetDir,$payloadDir -Force | Out-Null
+    Copy-Item "$PSScriptRoot/Install-Universal.ps1" $engine
+    @'
+param([string]$InstallDir)
+[pscustomobject]@{InstallDir=$InstallDir;Version='2.5.3'}
+'@ | Set-Content "$engine/Detect-OrcaSlicer.ps1"
+    $target = Join-Path $targetDir 'OrcaSlicer.mo'
+    $payload = Join-Path $payloadDir 'OrcaSlicer.mo'
+    [IO.File]::WriteAllText($target,'original')
+    [IO.File]::WriteAllText($payload,'translated')
+    $original = (Get-FileHash $target).Hash
+    $manifest = @{versions=@{'2.5.3'=@{status='ready';sha256=(Get-FileHash $payload).Hash}}}
+    function Save-Manifest { $manifest | ConvertTo-Json -Depth 5 | Set-Content "$engine/manifest.json" }
+    function Assert-Hash($file,$hash) { if ((Get-FileHash $file).Hash -ne $hash) { throw "Unexpected hash: $file" } }
+    function Assert-Rejected([scriptblock]$action) { $failed=$false; try { & $action | Out-Null } catch { $failed=$true }; if (-not $failed) { throw 'Unsafe operation accepted' } }
+    Save-Manifest
+    & "$engine/Install-Universal.ps1" -InstallDir $app
+    Assert-Hash $target $manifest.versions['2.5.3'].sha256
+    $backup = "$target.universal-2.5.3.previous"
+    Assert-Hash $backup $original
+    [IO.File]::WriteAllText($payload,'translated again')
+    $manifest.versions['2.5.3'].sha256 = (Get-FileHash $payload).Hash
+    Save-Manifest
+    & "$engine/Install-Universal.ps1" -InstallDir $app
+    Assert-Hash $backup $original
+    Assert-Hash $target $manifest.versions['2.5.3'].sha256
+    [IO.File]::WriteAllText($payload,'corrupted')
+    Assert-Rejected { & "$engine/Install-Universal.ps1" -InstallDir $app }
+    Assert-Hash $target $manifest.versions['2.5.3'].sha256
+    $manifest.versions['2.5.3'].status = 'preview-not-approved'
+    Save-Manifest
+    Assert-Rejected { & "$engine/Install-Universal.ps1" -InstallDir $app }
+    & "$engine/Install-Universal.ps1" -InstallDir $app -RestorePrevious
+    Assert-Hash $target $original
+    [IO.File]::WriteAllText($backup,'corrupted backup')
+    Assert-Rejected { & "$engine/Install-Universal.ps1" -InstallDir $app -RestorePrevious }
+    Assert-Hash $target $original
+    Write-Output 'Synthetic install and restore tests passed.'
+} finally { if (Test-Path $tmp) { Remove-Item $tmp -Recurse -Force } }
