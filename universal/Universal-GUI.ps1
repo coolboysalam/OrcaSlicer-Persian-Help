@@ -44,6 +44,19 @@ function Set-Language {
     $form.RightToLeft = if ($fa) { 'Yes' } else { 'No' }
     $form.RightToLeftLayout = $fa
 }
+function Assert-CatalogWritable([string]$dir) {
+    $target = Join-Path $dir 'resources/i18n/en/OrcaSlicer.mo'
+    if (-not (Test-Path -LiteralPath $target -PathType Leaf)) { throw 'English catalog not found.' }
+    $probe = Join-Path (Split-Path $target -Parent) ('.universal-access-' + [guid]::NewGuid().ToString('N'))
+    try {
+        $stream = [IO.File]::Open($probe,[IO.FileMode]::CreateNew,[IO.FileAccess]::Write,[IO.FileShare]::None)
+        $stream.Dispose()
+    } catch [UnauthorizedAccessException] {
+        throw 'Protected directory. Administrator access required. / مسیر محافظت شده است؛ دسترسی مدیر لازم است.'
+    } finally {
+        if (Test-Path -LiteralPath $probe) { Remove-Item -LiteralPath $probe -ErrorAction SilentlyContinue }
+    }
+}
 function Invoke-Catalog([bool]$restore) {
     try {
         if ($list.SelectedIndex -lt 0) { throw 'Select an installation / یک نصب را انتخاب کنید' }
@@ -51,6 +64,7 @@ function Invoke-Catalog([bool]$restore) {
         if (-not $restore -and $d.Status -ne 'ready') { throw 'Package not approved / بسته هنوز تایید نشده است' }
         $answer = [Windows.Forms.MessageBox]::Show("Continue? / ادامه می‌دهید؟`n$($d.InstallDir)",'Universal V4','YesNo','Question')
         if ($answer -ne 'Yes') { return }
+        Assert-CatalogWritable $d.InstallDir
         $result = & "$PSScriptRoot/Install-Universal.ps1" -InstallDir $d.InstallDir -RestorePrevious:$restore
         $log.AppendText(($result | Out-String))
     } catch { $log.AppendText("$($_.Exception.Message)`r`n") }
@@ -71,6 +85,7 @@ $buttons.updates.Add_Click({
         $log.AppendText(($result | Out-String))
         if (($result | Out-String) -match '^Available:') {
             if ([Windows.Forms.MessageBox]::Show('Download and install? / دانلود و نصب شود؟','Universal V4','YesNo','Question') -eq 'Yes') {
+                Assert-CatalogWritable $d.InstallDir
                 $log.AppendText((& "$PSScriptRoot/Update-Online.ps1" -InstallDir $d.InstallDir -Apply | Out-String))
             }
         }
