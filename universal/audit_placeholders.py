@@ -7,9 +7,12 @@ from pathlib import Path
 from audit_catalog import keys
 
 ROOT = Path(__file__).resolve().parent
-TOKEN = re.compile(r'%%|%\d+%|%(?:\d+\$)?[-+#0 ]*(?:\d+|\*)?(?:\.(?:\d+|\*))?(?:hh|ll|[hlLzjt])?[diuoxXfFeEgGaAcspn]|\{(?:\d+|[A-Za-z_][A-Za-z_0-9]*)(?::[^{}]+)?\}')
+TOKEN = re.compile(r'%%|%\d+%|%(?:\d+\$)?[-+#0]*(?:\d+|\*)?(?:\.(?:\d+|\*))?(?:hh|ll|[hlLzjt])?[diuoxXfFeEgGaAcspn]|\{(?:\d+|[A-Za-z_][A-Za-z_0-9]*)(?::[^{}]+)?\}')
 def tokens(s):
     return collections.Counter(TOKEN.findall(s))
+
+def positional_order(s):
+    return [t for t in TOKEN.findall(s) if t.startswith('%') and t != '%%' and not re.match(r'^%\d+(?:\$|%$)', t)]
 def audit(catalog, upstream):
     issues, obsolete, count = [], [], 0
     for key, value in catalog.items():
@@ -20,13 +23,15 @@ def audit(catalog, upstream):
         count += 1
         if source not in upstream:
             obsolete.append(source)
-        if tokens(source) != tokens(value):
+        if tokens(source) != tokens(value) or positional_order(source) != positional_order(value):
             issues.append(dict(source=source, translation=value, expected=dict(tokens(source)), actual=dict(tokens(value))))
     return dict(persian_records=count, placeholder_mismatches=issues, absent_from_upstream=sorted(set(obsolete)), status='manual-review-required')
 
 def main():
     assert tokens('%1% %s {name}') == tokens('{name} %s %1%')
     assert tokens('%1%') != tokens('%2%')
+    assert not tokens('100% density and 50% of width')
+    assert positional_order('%s %d') != positional_order('%d %s')
     report = {}
     for version in ('2.5.0','2.5.1','2.5.2','2.5.3'):
         with (ROOT/'payloads'/version/'OrcaSlicer.mo').open('rb') as f:
