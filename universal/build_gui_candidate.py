@@ -5,6 +5,9 @@ import gettext
 import re
 from pathlib import Path
 from build_preview import encode_mo
+from audit_placeholders import audit
+from audit_catalog import keys
+import hashlib
 ROOT = Path(__file__).resolve().parent
 def main():
     report = json.loads((ROOT/'source-audit.json').read_text(encoding='utf-8'))
@@ -47,7 +50,12 @@ def main():
     dest.write_bytes(encode_mo(entries))
     with dest.open('rb') as f:
         assert gettext.GNUTranslations(f)._catalog == entries
-    result = dict(reviewed_help_candidates=sorted(restored),shared_labels=sorted(shared),allowed=sorted(allowed),included=len(entries)-1,excluded=sorted(excluded),status='candidate-not-approved')
+    validation = audit(entries, keys(ROOT/'2.5.3.pot'))
+    print('GUI_CANDIDATE_VALIDATION',json.dumps(dict(records=validation['persian_records'],mismatches=len(validation['placeholder_mismatches']),absent=len(validation['absent_from_upstream']))))
+    assert not validation['placeholder_mismatches'], "GUI candidate placeholder mismatch"
+    assert not validation['absent_from_upstream'], "GUI candidate contains absent upstream keys"
+    assert not (set(entries) & labels), "GUI candidate contains shared labels"
+    result = dict(sha256=hashlib.sha256(dest.read_bytes()).hexdigest(),sizeBytes=dest.stat().st_size,validation=validation,reviewed_help_candidates=sorted(restored),shared_labels=sorted(shared),allowed=sorted(allowed),included=len(entries)-1,excluded=sorted(excluded),status='candidate-not-approved')
     (ROOT/'gui-candidate-audit.json').write_text(json.dumps(result,ensure_ascii=False,indent=2),encoding='utf-8')
     print('GUI_CANDIDATE',len(entries)-1,'excluded',len(excluded))
 if __name__ == '__main__':
