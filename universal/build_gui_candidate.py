@@ -1,4 +1,5 @@
 """Build a separate conservative GUI candidate; never replace the preview payload."""
+import ast
 import json
 import gettext
 import re
@@ -10,6 +11,16 @@ def main():
     allowed = set(report['groups']['tooltip_and_pot'])
     # Shared title/help keys must remain English.
     allowed -= {'Enable clumping detection','Enable filament ramming'}
+    source = (ROOT/'PrintConfig-2.5.3.cpp').read_text(encoding='utf-8-sig')
+    labels = set()
+    for m in re.finditer(r'->(?:label|full_label|category)\s*=\s*(?:L|_L|N_)\(\s*((?:"(?:\\.|[^"\\])*"\s*)+)', source):
+        try:
+            labels.add(''.join(ast.literal_eval(s) for s in re.findall(r'"(?:\\.|[^"\\])*"',m[1])))
+        except (ValueError,SyntaxError):
+            continue
+    shared = allowed & labels
+    allowed -= shared
+    print('GUI_SHARED_LABELS',json.dumps(sorted(shared),ensure_ascii=True))
     with (ROOT/'payloads/2.5.3/OrcaSlicer.mo').open('rb') as f:
         catalog = gettext.GNUTranslations(f)._catalog
     entries = {'':catalog['']}
@@ -26,7 +37,7 @@ def main():
     dest.write_bytes(encode_mo(entries))
     with dest.open('rb') as f:
         assert gettext.GNUTranslations(f)._catalog == entries
-    result = dict(allowed=sorted(allowed),included=len(entries)-1,excluded=sorted(excluded),status='candidate-not-approved')
+    result = dict(shared_labels=sorted(shared),allowed=sorted(allowed),included=len(entries)-1,excluded=sorted(excluded),status='candidate-not-approved')
     (ROOT/'gui-candidate-audit.json').write_text(json.dumps(result,ensure_ascii=False,indent=2),encoding='utf-8')
     print('GUI_CANDIDATE',len(entries)-1,'excluded',len(excluded))
 if __name__ == '__main__':
