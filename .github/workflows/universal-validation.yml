@@ -38,10 +38,18 @@ jobs:
         run: python universal/build_preview.py
       - name: Generate preview manifest
         run: python universal/prepare_manifest.py
+      - name: Build Windows preview installer
+        shell: pwsh
+        run: |
+          choco install innosetup --yes --no-progress
+          if ($LASTEXITCODE) { throw 'Inno Setup installation failed' }
+          & "${env:ProgramFiles(x86)}/Inno Setup 6/ISCC.exe" universal/Universal.iss
+          if ($LASTEXITCODE) { throw 'Installer compilation failed' }
       - uses: actions/upload-artifact@v4
         with:
           name: universal-audit-preview
           path: |
+            universal/dist/*.exe
             universal/manifest-preview.json
             universal/*audit*.json
             universal/payloads/
