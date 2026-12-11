@@ -28,8 +28,11 @@ def main():
     for group in ('pot_only','neither','tooltip_only'):
         for key in sorted(set(groups[group])):
             print('SOURCE_REVIEW',group,json.dumps(key,ensure_ascii=True))
+    # CLI-like entries outside the official POT are review candidates, not GUI approvals.
+    cli_candidates = sorted(set(groups['tooltip_only']))
+    legacy_candidates = sorted(set(groups['neither']))
     counts = {k:len(v) for k,v in groups.items()}
     print('SOURCE_AUDIT_253',json.dumps(counts))
-    (ROOT/'source-audit.json').write_text(json.dumps(dict(counts=counts,groups=groups,status='manual-review-required'),ensure_ascii=False,indent=2),encoding='utf-8')
+    (ROOT/'source-audit.json').write_text(json.dumps(dict(counts=counts,groups=groups,cli_review_candidates=cli_candidates,legacy_review_candidates=legacy_candidates,status='manual-review-required'),ensure_ascii=False,indent=2),encoding='utf-8')
 if __name__ == '__main__':
     main()
