@@ -24,6 +24,10 @@ def main():
         key = (k[0] if isinstance(k,tuple) else k).split('\x04')[-1]
         group = 'tooltip_and_pot' if key in tooltips and key in upstream else 'tooltip_only' if key in tooltips else 'pot_only' if key in upstream else 'neither'
         groups[group].append(key)
+    # Surface exact unmatched keys for review; do not delete any records.
+    for group in ('pot_only','neither','tooltip_only'):
+        for key in sorted(set(groups[group])):
+            print('SOURCE_REVIEW',group,json.dumps(key,ensure_ascii=True))
     counts = {k:len(v) for k,v in groups.items()}
     print('SOURCE_AUDIT_253',json.dumps(counts))
     (ROOT/'source-audit.json').write_text(json.dumps(dict(counts=counts,groups=groups,status='manual-review-required'),ensure_ascii=False,indent=2),encoding='utf-8')
