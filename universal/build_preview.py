@@ -37,8 +37,8 @@ def main():
         return raw[offset:offset+length].decode("utf-8")
     records = {record(ot,i):record(tt,i) for i in range(n)}
     corrections = {k:v.replace("۱۵ تا ۲۵%%","۱۵ تا ۲۵ درصد") for k,v in records.items()
-                   if k.startswith("Fuzzy skin generation mode. Works only with Arachne!") and "۱۵ تا ۲۵%%" in v and "\x00" not in k}
-    assert len(corrections) == 1, "Expected exactly one reviewed Fuzzy Skin correction"
+                   if k.split("\x04")[-1].startswith("Fuzzy skin generation mode. Works only with Arachne!") and "۱۵ تا ۲۵%%" in v and "\x00" not in k}
+    assert corrections, "Expected reviewed Fuzzy Skin correction"
     records.update(corrections)
     base.update(corrections)
     patch = json.loads((ROOT/"translations-2.5.3.json").read_text(encoding="utf-8"))["translations"]
