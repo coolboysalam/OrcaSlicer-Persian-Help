@@ -9,7 +9,10 @@ from audit_catalog import keys
 ROOT = Path(__file__).resolve().parent
 TOKEN = re.compile(r'%%|%\d+%|%(?:\d+\$)?[-+#0]*(?:\d+|\*)?(?:\.(?:\d+|\*))?(?:hh|ll|[hlLzjt])?[diuoxXfFeEgGaAcspn]|\{(?:\d+|[A-Za-z_][A-Za-z_0-9]*)(?::[^{}]+)?\}')
 def tokens(s):
-    return collections.Counter(TOKEN.findall(s))
+    # A prose percentage followed by a word is not a printf directive.
+    return collections.Counter(m.group() for m in TOKEN.finditer(s)
+                               if not m.group().startswith('% '))
+
 
 def positional_order(s):
     return [t for t in TOKEN.findall(s) if t.startswith('%') and t != '%%' and not re.match(r'^%\d+(?:\$|%$)', t)]
@@ -30,6 +33,9 @@ def audit(catalog, upstream):
 def main():
     assert tokens('%1% %s {name}') == tokens('{name} %s %1%')
     assert tokens('%1%') != tokens('%2%')
+    assert not tokens('100% of the width')
+    assert not tokens('10% to 90% density')
+    assert tokens('%d %s %.2f') == collections.Counter({'%d':1,'%s':1,'%.2f':1})
     assert not tokens('100% density and 50% of width')
     assert positional_order('%s %d') != positional_order('%d %s')
     report = {}
