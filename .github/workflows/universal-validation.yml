@@ -51,6 +51,11 @@ jobs:
       - name: Test manifest signature security
         shell: pwsh
         run: ./universal/Test-SignatureSecurity.ps1
+      - name: Test bilingual GUI controls
+        shell: pwsh
+        run: |
+          & powershell.exe -NoProfile -ExecutionPolicy Bypass -STA -File universal/Universal-GUI.ps1 -SelfTest
+          if ($LASTEXITCODE) { throw 'GUI smoke test failed' }
       - name: Test synthetic install lifecycle
         shell: pwsh
         run: ./universal/Test-InstallLifecycle.ps1
