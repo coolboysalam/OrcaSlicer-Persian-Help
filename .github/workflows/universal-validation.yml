@@ -41,6 +41,9 @@ jobs:
       - name: Test manifest signature security
         shell: pwsh
         run: ./universal/Test-SignatureSecurity.ps1
+      - name: Test synthetic install lifecycle
+        shell: pwsh
+        run: ./universal/Test-InstallLifecycle.ps1
       - name: Build Windows preview installer
         shell: pwsh
         run: |
