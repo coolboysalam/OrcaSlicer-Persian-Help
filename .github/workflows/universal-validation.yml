@@ -75,7 +75,7 @@ jobs:
         run: |
           $csc = "$env:WINDIR/Microsoft.NET/Framework/v4.0.30319/csc.exe"
           $root = Join-Path $env:GITHUB_WORKSPACE universal
-          $sources = @('PrivilegedHelper.cs','ProtectedPathValidator.cs','ProtectedAclValidator.cs','PayloadIntegrityValidator.cs','NativeCatalogTransaction.cs','NativePrototypeTests.cs','HardLinkValidator.cs','VerifiedReadHandle.cs','SecureInstallationResolver.cs','TrustedManifestResolver.cs') | ForEach-Object { Join-Path $root $_ }
+          $sources = @('PrivilegedHelper.cs','ProtectedPathValidator.cs','ProtectedAclValidator.cs','PayloadIntegrityValidator.cs','NativeCatalogTransaction.cs','NativePrototypeTests.cs','HardLinkValidator.cs','VerifiedReadHandle.cs','SecureInstallationResolver.cs','TrustedManifestResolver.cs','SecureWriteBoundary.cs') | ForEach-Object { Join-Path $root $_ }
           $exe = Join-Path $env:RUNNER_TEMP NativePrototypeTests.exe
           & $csc /nologo /target:exe /main:NativePrototypeTests /reference:System.Web.Extensions.dll "/out:$exe" @sources
           if ($LASTEXITCODE) { throw 'Native prototype compilation failed' }
