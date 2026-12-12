@@ -7,7 +7,7 @@ internal static class NativePrototypeTests
 {
     static void Check(bool value) { if (!value) throw new Exception("Assertion failed."); }
     static void Reject(Action action) {
-        try { action(); } catch (IOException) { return; }
+        try { action(); } catch (InvalidDataException) { return; } catch (IOException) { return; }
         throw new Exception("Expected rejection.");
     }
     static int Main() {
