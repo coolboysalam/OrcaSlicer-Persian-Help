@@ -14,6 +14,14 @@ internal static class NativePrototypeTests
         throw new Exception("Expected rejection.");
     }
     static int Main() {
+        Check(PrivilegedHelper.ValidOperation(new[] {"install","desktop-default"}));
+        Check(PrivilegedHelper.ValidOperation(new[] {"restore","desktop-default"}));
+        Check(!PrivilegedHelper.ValidOperation(null));
+        Check(!PrivilegedHelper.ValidOperation(new[] {"install"}));
+        Check(!PrivilegedHelper.ValidOperation(new[] {"install",@"C:\Users\Public"}));
+        Check(!PrivilegedHelper.ValidOperation(new[] {"execute","desktop-default"}));
+        Check(!PrivilegedHelper.ValidOperation(new[] {"restore","desktop-default","extra"}));
+        Console.WriteLine("HELPER_COMMAND_CONTRACT_PASS");
         string dir = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(dir);
         try {
