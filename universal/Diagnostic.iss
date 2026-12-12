@@ -14,4 +14,6 @@ Source: "Diagnostic-GUI.ps1"; DestDir: "{app}"; Flags: ignoreversion
 Source: "Detect-OrcaSlicer.ps1"; DestDir: "{app}"; Flags: ignoreversion
 Source: "manifest-preview.json"; DestDir: "{app}"; DestName: "manifest.json"; Flags: ignoreversion
 [Icons]
-Name: "{userprograms}\OrcaSlicer Persian Help Beta 5 Diagnostic"; Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "-NoProfile -STA -ExecutionPolicy Bypass -File ""{app}\Diagnostic-GUI.ps1"""
+Name: "{userprograms}\OrcaSlicer Persian Help Beta 5 Diagnostic"; Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "-NoProfile -WindowStyle Hidden -STA -ExecutionPolicy Bypass -File ""{app}\Diagnostic-GUI.ps1"""
+[Run]
+Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "-NoProfile -WindowStyle Hidden -STA -ExecutionPolicy Bypass -File ""{app}\Diagnostic-GUI.ps1"""; Description: "Open Beta 5 Diagnostic"; Flags: postinstall nowait skipifsilent runasoriginaluser
