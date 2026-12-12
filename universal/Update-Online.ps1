@@ -1,4 +1,4 @@
-[CmdletBinding()]
+﻿[CmdletBinding()]
 param([Parameter(Mandatory)][string]$InstallDir,[switch]$Apply)
 $ErrorActionPreference = 'Stop'
 $d = @(& "$PSScriptRoot/Detect-OrcaSlicer.ps1" -InstallDir $InstallDir)
