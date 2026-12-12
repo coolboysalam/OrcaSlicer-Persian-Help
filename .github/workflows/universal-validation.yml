@@ -46,6 +46,17 @@ jobs:
           if ($LASTEXITCODE) { throw 'Source audit failed' }
       - name: Build isolated GUI candidate
         run: python universal/build_gui_candidate.py
+      - name: Audit older exact-version GUI candidates
+        shell: pwsh
+        run: |
+          foreach ($v in @('2.4.2','2.5.0','2.5.1','2.5.2')) {
+            Invoke-WebRequest "https://raw.githubusercontent.com/OrcaSlicer/OrcaSlicer/v$v/localization/i18n/OrcaSlicer.pot" -OutFile "universal/$v.pot"
+            Invoke-WebRequest "https://raw.githubusercontent.com/OrcaSlicer/OrcaSlicer/v$v/src/libslic3r/PrintConfig.cpp" -OutFile "universal/PrintConfig-$v.cpp"
+            python universal/audit_source.py $v
+            if ($LASTEXITCODE) { throw "Source audit failed: $v" }
+            python universal/build_gui_candidate.py $v
+            if ($LASTEXITCODE) { throw "GUI candidate audit failed: $v" }
+          }
       - name: Generate preview manifest
         run: python universal/prepare_manifest.py
       - name: Test manifest signature security
