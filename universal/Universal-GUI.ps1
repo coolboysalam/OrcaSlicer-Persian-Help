@@ -269,6 +269,18 @@ if ($SelfTest) {
     $lang.SelectedIndex = 0
     Set-Language
     if ($buttons.install.Text -ne 'Install') { throw 'English language test failed' }
+    # Exercise the GUI result presentation only; never launch an elevated helper here.
+    . "$PSScriptRoot/HelperCommunication.ps1"
+    foreach ($language in @('en','fa')) {
+        foreach ($code in @(2,5,50,1223)) {
+            $result = Get-HelperResult -ExitCode $code -Language $language
+            Write-InstallerLog $result.Message
+            if ($result.Success -or -not $log.Text.Contains($result.Message)) {
+                throw 'Helper result presentation failed.'
+            }
+        }
+    }
+    Write-Output 'GUI_HELPER_PRESENTATION_PASS'
     $form.Dispose()
     Write-Output 'Bilingual control smoke test passed.'
     return
