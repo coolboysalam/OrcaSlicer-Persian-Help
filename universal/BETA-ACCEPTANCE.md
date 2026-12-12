@@ -25,3 +25,7 @@ For each OrcaSlicer version 2.4.2, 2.5.0, 2.5.1, 2.5.2, 2.5.3:
 - No production release until all blockers resolved.
 
 The current preview is unsigned. Do not bypass Windows security warnings.
+
+## Beta 4 practical acceptance — 2026-12-12
+
+Maintainer Omid Taheri reported successful practical Install and Restore on the Windows desktop OrcaSlicer 2.5.3 installation. The screenshot also confirms Persian GUI rendering and version detection. Online status Persian encoding was defective and a UTF-8 BOM fix was committed; retest remains pending. Other versions, Windows version, UAC behavior and detailed hash verification were not independently confirmed by this report. This is beta acceptance evidence, not stable release approval.
