@@ -20,3 +20,18 @@ function Get-HelperArguments {
     param([Parameter(Mandatory)][ValidateSet('install','restore')][string]$Operation)
     @($Operation.ToLowerInvariant(), 'desktop-default')
 }
+
+# Translate the actual Windows launch exception, including wrapped exceptions.
+# No elevation is initiated by this function.
+function Get-HelperLaunchFailure {
+    param([Parameter(Mandatory)][System.Exception]$Exception,
+          [ValidateSet('en','fa')][string]$Language = 'en')
+    $current = $Exception
+    while ($null -ne $current) {
+        if ($current -is [System.ComponentModel.Win32Exception]) {
+            return Get-HelperResult -ExitCode $current.NativeErrorCode -Language $Language
+        }
+        $current = $current.InnerException
+    }
+    return Get-HelperResult -ExitCode -1 -Language $Language
+}
