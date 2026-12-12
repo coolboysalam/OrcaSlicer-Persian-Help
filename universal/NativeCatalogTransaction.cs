@@ -15,19 +15,8 @@ internal static class NativeCatalogTransaction
     }
     private static byte[] Read(string path)
     {
-        using (var f = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read))
-        {
-            if (f.Length <= 0 || f.Length > Limit) throw new IOException("Invalid catalog size.");
-            byte[] data = new byte[(int)f.Length];
-            int offset = 0;
-            while (offset < data.Length)
-            {
-                int n = f.Read(data, offset, data.Length - offset);
-                if (n == 0) throw new EndOfStreamException();
-                offset += n;
-            }
-            return data;
-        }
+        using (var f = new VerifiedReadHandle(path))
+            return f.ReadVerified(Limit);
     }
     private static void WriteNew(string path, byte[] bytes)
     {
@@ -61,6 +50,7 @@ internal static class NativeCatalogTransaction
         string checksum = backup + ".sha256";
         using (var gate = new FileStream(target + ".universal.lock", FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None))
         {
+            HardLinkValidator.RequireSingleLink(gate.SafeFileHandle);
             byte[] original = Read(target);
             bool hasBackup = File.Exists(backup), hasChecksum = File.Exists(checksum);
             if (hasBackup != hasChecksum) throw new IOException("Incomplete backup pair.");
@@ -68,8 +58,10 @@ internal static class NativeCatalogTransaction
             if (hasBackup)
             {
                 previous = Read(backup);
-                if (new FileInfo(checksum).Length > 128 ||
-                    !String.Equals(File.ReadAllText(checksum).Trim(), Hash(previous), StringComparison.OrdinalIgnoreCase))
+                string expected;
+                using (var h = new VerifiedReadHandle(checksum))
+                    expected = Encoding.ASCII.GetString(h.ReadVerified(128)).Trim();
+                if (!String.Equals(expected, Hash(previous), StringComparison.OrdinalIgnoreCase))
                     throw new IOException("Backup integrity failure.");
             }
             if (restore && previous == null) throw new IOException("Backup missing.");
