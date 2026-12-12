@@ -24,7 +24,7 @@ def main():
         assert not audit["validation"]["placeholder_mismatches"]
         assert not audit["validation"]["absent_from_upstream"]
         shutil.copyfile(candidate, ROOT/"payloads"/version/"OrcaSlicer.mo")
-        item.update(status="beta-test",sha256=audit["sha256"],sizeBytes=len(data))
+        item.update(status="beta-test",sha256=audit["sha256"],sizeBytes=len(data),translatedHelpKeys=audit["included"],validation="automated-pass")
     (ROOT/"manifest-preview.json").write_text(json.dumps(manifest,indent=2)+"\n",encoding="utf-8")
 if __name__ == "__main__":
     main()
