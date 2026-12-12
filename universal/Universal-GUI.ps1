@@ -66,6 +66,23 @@ $link.Add_LinkClicked({
 })
 $form.Controls.AddRange(@($lang,$list,$log,$credit,$link))
 $script:found = @()
+# Store only a validated language preference; never load executable settings.
+function Get-PreferredLanguage {
+    try {
+        $value = Get-ItemPropertyValue -LiteralPath 'HKCU:\Software\OrcaPersianHelpUniversal' -Name Language -ErrorAction Stop
+        if ($value -eq 'fa') { return 1 }
+    } catch {}
+    return 0
+}
+function Save-PreferredLanguage {
+    if ($SelfTest) { return }
+    try {
+        $key = 'HKCU:\Software\OrcaPersianHelpUniversal'
+        New-Item -Path $key -Force | Out-Null
+        $value = if ($lang.SelectedIndex -eq 1) { 'fa' } else { 'en' }
+        New-ItemProperty -LiteralPath $key -Name Language -Value $value -PropertyType String -Force | Out-Null
+    } catch { $log.AppendText("Language preference could not be saved.`r`n") }
+}
 function Refresh-List([string]$dir) {
     $list.Items.Clear()
     if ($dir) { $script:found = @(& "$PSScriptRoot/Detect-OrcaSlicer.ps1" -InstallDir $dir) }
@@ -183,7 +200,7 @@ function Update-ActionButtons {
 $list.Add_SelectedIndexChanged({ Update-ActionButtons })
 Update-ActionButtons
 $lang.Add_SelectedIndexChanged({
-    try { Set-Language } catch {
+    try { Set-Language; Save-PreferredLanguage } catch {
         $message = $_ | Out-String
         $log.AppendText($message)
         try { Add-Content -LiteralPath (Join-Path $PSScriptRoot 'installer.log') -Value $message } catch {}
@@ -210,7 +227,7 @@ $buttons.updates.Add_Click({
         }
     } catch { $log.AppendText("$($_.Exception.Message)`r`n") }
 })
-$lang.SelectedIndex = 0
+$lang.SelectedIndex = Get-PreferredLanguage
 try { Refresh-List } catch { $log.AppendText("$($_.Exception.Message)`r`n") }
 if ($SelfTest) {
     $lang.SelectedIndex = 1
