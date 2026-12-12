@@ -48,6 +48,30 @@ internal static class NativePrototypeTests
                 Console.WriteLine("PROCESS_CRASH_FIXTURE_PASS " + point);
             } finally { Directory.Delete(fixture,true); }
         }
+        if (args.Length != 1) throw new ArgumentException("Expected generated package directory.");
+        string packageRoot = Path.GetFullPath(args[0]);
+        byte[] manifest = File.ReadAllBytes(Path.Combine(packageRoot,"manifest-preview.json"));
+        foreach (string version in new[]{"2.4.2","2.5.0","2.5.1","2.5.2","2.5.3"})
+        {
+            string fixture = Path.Combine(Path.GetTempPath(),Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(fixture);
+            try {
+                byte[] payload;
+                using (var stream = File.OpenRead(Path.Combine(packageRoot,"payloads",version,"OrcaSlicer.mo")))
+                    payload = PayloadIntegrityValidator.Verify(new MemoryStream(manifest),stream,version,true);
+                string target = Path.Combine(fixture,"OrcaSlicer.mo");
+                byte[] original = Encoding.ASCII.GetBytes("original fixture "+version);
+                File.WriteAllBytes(target,original);
+                NativeCatalogTransaction.Execute(target,version,payload,false);
+                Check(System.Linq.Enumerable.SequenceEqual(File.ReadAllBytes(target),payload));
+                NativeCatalogTransaction.Execute(target,version,payload,false);
+                Check(System.Linq.Enumerable.SequenceEqual(File.ReadAllBytes(target+".universal-"+version+".previous"),original));
+                NativeCatalogTransaction.Execute(target,version,null,true);
+                Check(System.Linq.Enumerable.SequenceEqual(File.ReadAllBytes(target),original));
+                Check(!File.Exists(target+".universal.journal"));
+                Console.WriteLine("NATIVE_EXACT_VERSION_LIFECYCLE_PASS "+version);
+            } finally { Directory.Delete(fixture,true); }
+        }
         TransactionRecovery.SelfTest();
         byte[] helperFixture = Encoding.ASCII.GetBytes("helper fixture");
         string helperPin;
