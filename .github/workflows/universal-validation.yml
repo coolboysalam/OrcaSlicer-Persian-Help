@@ -62,6 +62,10 @@ jobs:
       - name: Test manifest signature security
         shell: pwsh
         run: ./universal/Test-SignatureSecurity.ps1
+      - name: Test helper communication
+        shell: powershell
+        run: ./universal/Test-HelperCommunication.ps1
+
       - name: Test bilingual GUI controls
         shell: pwsh
         run: |
