@@ -122,7 +122,15 @@ internal static class NativeCatalogTransaction
             {
                 // If namespace validation fails, preserve evidence and do not roll back by path.
                 directories.Revalidate();
-                if (File.Exists(rollback)) File.Replace(rollback, target, null);
+                if (File.Exists(rollback))
+                {
+                    if (!MatchesOriginal(rollback, originalIdentity, original))
+                        throw new IOException("Rollback identity or content mismatch; preserving evidence.");
+                    if (Hash(Read(target)) != Hash(next))
+                        throw new IOException("Replacement content mismatch; preserving evidence.");
+                    directories.Revalidate();
+                    File.Replace(rollback, target, null);
+                }
                 directories.Revalidate();
                 // Keep journal if the original cannot be verified.
                 if (MatchesOriginal(target, originalIdentity, original) && !File.Exists(rollback))
@@ -134,7 +142,11 @@ internal static class NativeCatalogTransaction
             }
             directories.Revalidate();
             if (File.Exists(stage)) throw new IOException("Unexpected staging residue; preserving journal.");
-            if (File.Exists(rollback)) File.Delete(rollback);
+            if (!File.Exists(rollback) || !MatchesOriginal(rollback, originalIdentity, original))
+                throw new IOException("Rollback missing or changed; preserving journal.");
+            if (Hash(Read(target)) != Hash(next))
+                throw new IOException("Final catalog verification failed; preserving journal.");
+            File.Delete(rollback);
             File.Delete(journal);
         }
         }
