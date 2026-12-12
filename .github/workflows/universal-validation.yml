@@ -85,6 +85,17 @@ jobs:
           if ($LASTEXITCODE) { throw 'Native prototype compilation failed' }
           & $exe
           if ($LASTEXITCODE) { throw 'Native prototype tests failed' }
+      - name: Compile and test standalone disabled helper
+        shell: pwsh
+        run: |
+          $csc = "$env:WINDIR/Microsoft.NET/Framework64/v4.0.30319/csc.exe"
+          $root = Join-Path $env:GITHUB_WORKSPACE universal
+          $sources = @('PrivilegedHelper.cs','ProtectedPathValidator.cs','ProtectedAclValidator.cs','PayloadIntegrityValidator.cs','HardLinkValidator.cs','VerifiedReadHandle.cs','SecureInstallationResolver.cs','TrustedManifestResolver.cs','SecureWriteBoundary.cs','DirectoryProtection.cs') | ForEach-Object { Join-Path $root $_ }
+          $exe = Join-Path $env:RUNNER_TEMP PrivilegedHelper.exe
+          & $csc /nologo /target:exe /platform:x64 /main:PrivilegedHelper /reference:System.Web.Extensions.dll "/out:$exe" @sources
+          if ($LASTEXITCODE) { throw 'Standalone helper compilation failed' }
+          & powershell.exe -NoProfile -ExecutionPolicy Bypass -STA -File universal/Test-HelperProcess.ps1 -HelperPath $exe
+          if ($LASTEXITCODE) { throw 'Standalone helper process test failed' }
       - name: Compile native UAC launcher
         shell: pwsh
         run: |
