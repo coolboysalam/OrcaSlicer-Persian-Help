@@ -5,33 +5,57 @@ Add-Type -AssemblyName System.Drawing
 $ErrorActionPreference = 'Stop'
 $form = New-Object Windows.Forms.Form
 $form.Text = 'OrcaSlicer Persian Help Universal V4'
-$form.ClientSize = New-Object Drawing.Size(760,485)
+$form.ClientSize = New-Object Drawing.Size(820,570)
+$form.FormBorderStyle = 'FixedDialog'
+$form.MaximizeBox = $false
+$form.Font = New-Object Drawing.Font('Segoe UI',10)
+$form.BackColor = [Drawing.Color]::FromArgb(245,247,250)
+$heading = New-Object Windows.Forms.Label
+$heading.SetBounds(20,15,590,35)
+$heading.Font = New-Object Drawing.Font('Segoe UI',18,[Drawing.FontStyle]::Bold)
+$heading.Text = 'OrcaSlicer Persian Help'
+$versionLabel = New-Object Windows.Forms.Label
+$versionLabel.SetBounds(22,52,580,25)
+$versionLabel.Text = 'Universal V4 Beta 4'
+$statusLabel = New-Object Windows.Forms.Label
+$statusLabel.SetBounds(20,255,780,48)
+$statusLabel.AutoEllipsis = $true
+$progress = New-Object Windows.Forms.ProgressBar
+$progress.SetBounds(20,350,780,12)
+$progress.Style = 'Continuous'
+$form.Controls.AddRange(@($heading,$versionLabel,$statusLabel,$progress))
 $form.StartPosition = 'CenterScreen'
 $lang = New-Object Windows.Forms.ComboBox
 $lang.DropDownStyle = 'DropDownList'
 [void]$lang.Items.AddRange(@('English','فارسی'))
-$lang.SetBounds(20,15,150,30)
+$lang.SetBounds(650,20,150,30)
 $list = New-Object Windows.Forms.ListBox
-$list.SetBounds(20,65,720,140)
+$list.SetBounds(20,90,780,150)
 $log = New-Object Windows.Forms.TextBox
 $log.Multiline = $true
 $log.ReadOnly = $true
 $log.ScrollBars = 'Vertical'
-$log.SetBounds(20,260,720,145)
+$log.SetBounds(20,375,780,120)
 $buttons = @{}
 $i = 0
 foreach ($key in @('scan','browse','install','restore','updates')) {
     $b = New-Object Windows.Forms.Button
-    $b.SetBounds((20+145*$i),215,138,35)
+    $b.SetBounds((20+157*$i),305,150,36)
+    $b.FlatStyle = 'Flat'
+    $b.BackColor = [Drawing.Color]::White
+    if ($key -eq 'install') {
+        $b.BackColor = [Drawing.Color]::FromArgb(25,105,175)
+        $b.ForeColor = [Drawing.Color]::White
+    }
     $buttons[$key] = $b
     $form.Controls.Add($b)
     $i++
 }
 $credit = New-Object Windows.Forms.Label
-$credit.SetBounds(20,414,720,22)
+$credit.SetBounds(20,505,780,22)
 $credit.Text = 'Prepared and maintained by: Omid Taheri'
 $link = New-Object Windows.Forms.LinkLabel
-$link.SetBounds(20,440,720,24)
+$link.SetBounds(20,530,780,24)
 $link.Text = 'https://github.com/coolboysalam/OrcaSlicer-Persian-Help'
 $link.Add_LinkClicked({
     try {
@@ -64,6 +88,8 @@ function Set-Language {
     # Avoid recreating the visible WinForms window handle during language changes.
     $rtl = if ($fa) { [Windows.Forms.RightToLeft]::Yes } else { [Windows.Forms.RightToLeft]::No }
     # Keep control handles and layout stable when switching languages.
+    $heading.Text = if ($fa) { 'فارسی‌ساز راهنمای OrcaSlicer' } else { 'OrcaSlicer Persian Help' }
+    Update-ActionButtons
     $credit.Text = if ($fa) { 'تهیه و توسعه: امید طاهری' } else { 'Prepared and maintained by: Omid Taheri' }
     $form.Text = if ($fa) { 'فارسی‌ساز راهنمای OrcaSlicer - Universal V4' } else { 'OrcaSlicer Persian Help Universal V4' }
 }
@@ -87,10 +113,15 @@ function Invoke-Catalog([bool]$restore) {
         if (-not $restore -and $d.Status -notin @('ready','beta-test')) { throw 'Package not approved / بسته هنوز تایید نشده است' }
         $answer = [Windows.Forms.MessageBox]::Show("Continue? / ادامه می‌دهید؟`n$($d.InstallDir)",'Universal V4','YesNo','Question')
         if ($answer -ne 'Yes') { return }
+        $progress.Value = 20
+        $progress.Refresh()
         Assert-CatalogWritable $d.InstallDir
+        $progress.Value = 50
+        $progress.Refresh()
         $result = & "$PSScriptRoot/Install-Universal.ps1" -InstallDir $d.InstallDir -RestorePrevious:$restore -AllowBeta
+        $progress.Value = 100
         $log.AppendText(($result | Out-String))
-    } catch { $log.AppendText("$($_.Exception.Message)`r`n") }
+    } catch { $progress.Value = 0; $log.AppendText("$($_.Exception.Message)`r`n") }
 }
 function Update-ActionButtons {
     $selected = if ($list.SelectedIndex -ge 0) { $script:found[$list.SelectedIndex] } else { $null }
@@ -98,6 +129,14 @@ function Update-ActionButtons {
     $buttons.install.Enabled = ($desktop -and $selected.Status -in @('ready','beta-test'))
     $buttons.restore.Enabled = $desktop
     $buttons.updates.Enabled = $desktop
+    $fa = $lang.SelectedIndex -eq 1
+    $statusLabel.Text = if ($null -eq $selected) {
+        if ($fa) { 'یک نسخه را انتخاب کنید' } else { 'Select an installation' }
+    } elseif ($selected.InstallationType -eq 'store') {
+        if ($fa) { 'نسخه Microsoft Store پشتیبانی نمی‌شود' } else { 'Microsoft Store is not supported (read-only).' }
+    } else {
+        "OrcaSlicer $($selected.Version) | $($selected.Status)"
+    }
 }
 $list.Add_SelectedIndexChanged({ Update-ActionButtons })
 Update-ActionButtons
