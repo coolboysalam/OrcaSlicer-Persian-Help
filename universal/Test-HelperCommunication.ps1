@@ -11,3 +11,17 @@ foreach ($operation in @('install','restore')) {
     if ($a.Count -ne 2 -or $a[0] -ne $operation -or $a[1] -ne 'desktop-default') { throw 'Invalid command contract' }
 }
 Write-Output 'HELPER_COMMUNICATION_PASS'
+
+foreach ($language in @('en','fa')) {
+    $cancel = New-Object System.ComponentModel.Win32Exception(1223)
+    $wrapped = New-Object System.Exception('Wrapped launch failure',$cancel)
+    foreach ($exception in @($cancel,$wrapped)) {
+        $result = Get-HelperLaunchFailure -Exception $exception -Language $language
+        if (-not $result.Cancelled -or $result.Success -or $result.ExitCode -ne 1223) { throw 'Cancellation mapping failed' }
+    }
+    $denied = Get-HelperLaunchFailure -Exception (New-Object System.ComponentModel.Win32Exception(5)) -Language $language
+    if ($denied.Cancelled -or $denied.Success -or $denied.ExitCode -ne 5) { throw 'Access denial mapping failed' }
+    $unknown = Get-HelperLaunchFailure -Exception (New-Object System.Exception('Unknown')) -Language $language
+    if ($unknown.Cancelled -or $unknown.Success -or $unknown.ExitCode -ne -1) { throw 'Unknown failure mapping failed' }
+}
+Write-Output 'UAC_EXCEPTION_MAPPING_PASS'
