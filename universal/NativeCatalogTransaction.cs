@@ -37,7 +37,7 @@ internal static class NativeCatalogTransaction
             f.Flush(true);
         }
     }
-    internal static void Execute(string target, string version, byte[] verifiedPayload, bool restore)
+    internal static void Execute(string target, string version, byte[] verifiedPayload, bool restore, Action<string> fault = null)
     {
         if (Array.IndexOf(new[] {"2.4.2","2.5.0","2.5.1","2.5.2","2.5.3"}, version) < 0)
             throw new InvalidDataException("Unsupported version.");
@@ -70,10 +70,14 @@ internal static class NativeCatalogTransaction
                     WriteNew(backup, original);
                     WriteNew(checksum, Encoding.ASCII.GetBytes(Hash(original)));
                 }
+                if (fault != null) fault("after-backup");
                 WriteNew(stage, next);
                 if (Hash(Read(stage)) != Hash(next)) throw new IOException("Staging verification failed.");
+                if (fault != null) fault("before-replace");
                 File.Replace(stage, target, rollback);
+                if (fault != null) fault("after-replace");
                 if (Hash(Read(target)) != Hash(next)) throw new IOException("Replacement verification failed.");
+                if (fault != null) fault("after-verification");
             }
             catch
             {
