@@ -130,6 +130,26 @@ internal static class NativePrototypeTests
             Directory.Move(held,moved);
             Directory.Delete(moved);
             Console.WriteLine("DIRECTORY_HANDLE_RENAME_TEST_PASS");
+            string junctionTarget = Path.Combine(dir,"junction-target");
+            string junction = Path.Combine(dir,"junction");
+            Directory.CreateDirectory(Path.Combine(junctionTarget,"child"));
+            var junctionCommand = new System.Diagnostics.ProcessStartInfo(
+                Path.Combine(Environment.SystemDirectory,"cmd.exe"),
+                "/d /c mklink /J \"" + junction + "\" \"" + junctionTarget + "\"");
+            junctionCommand.UseShellExecute = false;
+            junctionCommand.CreateNoWindow = true;
+            using (var process = System.Diagnostics.Process.Start(junctionCommand)) {
+                process.WaitForExit();
+                if (process.ExitCode != 0) throw new IOException("Junction fixture creation failed.");
+            }
+            try {
+                Check((File.GetAttributes(junction) & FileAttributes.ReparsePoint) != 0);
+                Reject(() => { using (var protection = new DirectoryProtection(junction)) {} });
+                Reject(() => { using (var protection = new DirectoryProtection(Path.Combine(junction,"child"))) {} });
+                using (var protection = new DirectoryProtection(Path.Combine(junctionTarget,"child"))) {}
+                Console.WriteLine("PARENT_JUNCTION_REJECTION_PASS");
+            } finally { Directory.Delete(junction,false); }
+            Check(Directory.Exists(Path.Combine(junctionTarget,"child")));
             string target = Path.Combine(dir, "OrcaSlicer.mo");
             byte[] original = Encoding.ASCII.GetBytes("original");
             byte[] payload = Encoding.ASCII.GetBytes("translated");
