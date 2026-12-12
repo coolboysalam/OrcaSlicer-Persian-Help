@@ -117,6 +117,11 @@ jobs:
           if ($LASTEXITCODE) { throw 'Beta 6 GUI gate test failed' }
           & "${env:ProgramFiles(x86)}/Inno Setup 6/ISCC.exe" universal/Diagnostic.iss
           if ($LASTEXITCODE) { throw 'Diagnostic installer compilation failed' }
+      - name: Build non-elevated Beta 6 prototype
+        shell: pwsh
+        run: |
+          & "${env:ProgramFiles(x86)}/Inno Setup 6/ISCC.exe" universal/Beta6Prototype.iss
+          if ($LASTEXITCODE) { throw 'Beta 6 prototype compilation failed' }
       - uses: actions/upload-artifact@v4
         with:
           name: universal-audit-preview
