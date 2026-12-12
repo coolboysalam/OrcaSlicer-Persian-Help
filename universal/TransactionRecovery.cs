@@ -82,6 +82,31 @@ internal static class TransactionRecovery
         }
         catch (Exception) { return State.Ambiguous; }
     }
+    // Fixture-only recovery: never called by the privileged entry point.
+    // Caller owns the isolated directory; journal authenticity is not established.
+    private static void RecoverFixture(string target, string version)
+    {
+        using (var directories = new DirectoryProtection(Path.GetDirectoryName(Path.GetFullPath(target))))
+        using (var gate = new FileStream(target+".universal.lock",FileMode.OpenOrCreate,FileAccess.ReadWrite,FileShare.None))
+        {
+            HardLinkValidator.RequireSingleLink(gate.SafeFileHandle);
+            string journalPath = target+".universal.journal";
+            string[] fields;
+            using (var journal = new VerifiedReadHandle(journalPath))
+                fields = DecodeJournal(journal.ReadVerified(256));
+            if (fields[1] != version) throw new InvalidDataException("Journal version mismatch.");
+            string prefix = target+"."+fields[2];
+            string stage = prefix+".stage", rollback = prefix+".rollback";
+            State state = Classify(fields[3],fields[4],InspectHash(target,false),InspectHash(stage,true),InspectHash(rollback,true));
+            if (state == State.Ambiguous) throw new InvalidDataException("Ambiguous recovery state.");
+            if (state == State.Replaced)
+                File.Replace(rollback,target,null);
+            if (!Equal(InspectHash(target,false),fields[3]))
+                throw new IOException("Recovery verification failed.");
+            if (state == State.Prepared) File.Delete(stage);
+            File.Delete(journalPath);
+        }
+    }
     internal static void SelfTest()
     {
         string a = new string('a',64), b = new string('b',64), c = new string('c',64);
@@ -129,6 +154,24 @@ internal static class TransactionRecovery
             File.WriteAllBytes(rollback,new byte[]{9});
             if (Inspect(target,"2.5.3") != State.Ambiguous) throw new IOException("Corrupt rollback accepted.");
             if (!File.Exists(rollback) || !File.Exists(target+".universal.journal")) throw new IOException("Inspection mutated files.");
+            bool blocked = false;
+            try { RecoverFixture(target,"2.5.3"); } catch (InvalidDataException) { blocked = true; }
+            if (!blocked || !Equal(InspectHash(target,false),newHash) || !File.Exists(rollback) || !File.Exists(target+".universal.journal"))
+                throw new IOException("Ambiguous recovery changed evidence.");
+            File.WriteAllBytes(rollback,oldBytes);
+            RecoverFixture(target,"2.5.3");
+            if (!Equal(InspectHash(target,false),oldHash) || File.Exists(rollback) || File.Exists(target+".universal.journal"))
+                throw new IOException("Rollback recovery failed.");
+            File.WriteAllBytes(target+".universal.journal",EncodeJournal("2.5.3",token,oldHash,newHash));
+            File.WriteAllBytes(stage,newBytes);
+            RecoverFixture(target,"2.5.3");
+            if (!Equal(InspectHash(target,false),oldHash) || File.Exists(stage) || File.Exists(target+".universal.journal"))
+                throw new IOException("Prepared recovery failed.");
+            File.WriteAllBytes(target+".universal.journal",EncodeJournal("2.5.3",token,oldHash,newHash));
+            RecoverFixture(target,"2.5.3");
+            if (!Equal(InspectHash(target,false),oldHash) || File.Exists(target+".universal.journal"))
+                throw new IOException("Unchanged recovery failed.");
+            Console.WriteLine("RECOVERY_EXECUTION_FIXTURE_PASS");
         }
         finally { Directory.Delete(root,true); }
         Console.WriteLine("RECOVERY_DISK_INSPECTION_PASS");
