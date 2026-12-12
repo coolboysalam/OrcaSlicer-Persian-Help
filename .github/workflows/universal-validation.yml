@@ -62,7 +62,7 @@ jobs:
       - name: Compile native UAC launcher
         shell: pwsh
         run: |
-          & "$env:WINDIR/Microsoft.NET/Framework/v4.0.30319/csc.exe" /nologo /target:winexe /platform:x86 /reference:System.Windows.Forms.dll /out:universal/Launch-Universal.exe universal/Launch-Universal.cs
+          & "$env:WINDIR/Microsoft.NET/Framework/v4.0.30319/csc.exe" /nologo /target:winexe /platform:x86 /reference:System.Windows.Forms.dll "/out:$env:GITHUB_WORKSPACE\universal\Launch-Universal.exe" "$env:GITHUB_WORKSPACE\universal\Launch-Universal.cs"
           if ($LASTEXITCODE) { throw 'Launcher compilation failed' }
       - name: Build Windows preview installer
         shell: pwsh
