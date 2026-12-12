@@ -111,7 +111,9 @@ function Invoke-Catalog([bool]$restore) {
         if ($list.SelectedIndex -lt 0) { throw 'Select an installation / یک نصب را انتخاب کنید' }
         $d = $script:found[$list.SelectedIndex]
         if (-not $restore -and $d.Status -notin @('ready','beta-test')) { throw 'Package not approved / بسته هنوز تایید نشده است' }
-        $answer = [Windows.Forms.MessageBox]::Show("Continue? / ادامه می‌دهید؟`n$($d.InstallDir)",'Universal V4','YesNo','Question')
+        $info = Get-CatalogState $d
+        $message = if ($restore) { 'Restore the first saved catalog? It may contain an older translation. / بازیابی نخستین فایل پشتیبان؟ ممکن است شامل ترجمه قدیمی باشد.' } else { 'Install Persian help? The current catalog will be backed up on first install. / نصب راهنمای فارسی؟ فایل فعلی در نخستین نصب پشتیبان‌گیری می‌شود.' }
+        $answer = [Windows.Forms.MessageBox]::Show("$message`n$($d.InstallDir)",'Universal V4','YesNo','Question')
         if ($answer -ne 'Yes') { return }
         $progress.Value = 20
         $progress.Refresh()
@@ -129,6 +131,7 @@ function Invoke-Catalog([bool]$restore) {
 function Get-CatalogState($d) {
     $target = Join-Path $d.InstallDir 'resources/i18n/en/OrcaSlicer.mo'
     $backup = "$target.universal-$($d.Version).previous"
+    $hash = $null
     $state = 'unknown'
     $backupState = 'missing'
     try {
@@ -139,6 +142,7 @@ function Get-CatalogState($d) {
             if ($entry -and $entry.Value.status -in @('ready','beta-test') -and $hash -eq $entry.Value.sha256) { $state = 'installed' }
             else { $state = 'different-catalog' }
         } else { $state = 'missing-catalog' }
+        if ((Test-Path -LiteralPath "$backup.sha256" -PathType Leaf) -and -not (Test-Path -LiteralPath $backup -PathType Leaf)) { $backupState = 'invalid' }
         if (Test-Path -LiteralPath $backup -PathType Leaf) {
             $backupState = 'unverified'
             if (Test-Path -LiteralPath "$backup.sha256" -PathType Leaf) {
@@ -166,7 +170,7 @@ function Update-ActionButtons {
     } else {
         $info = Get-CatalogState $selected
         $buttons.restore.Enabled = ($desktop -and $info.BackupState -eq 'verified')
-        $buttons.install.Enabled = ($buttons.install.Enabled -and $info.State -ne 'installed')
+        $buttons.install.Enabled = ($buttons.install.Enabled -and $info.State -notin @('installed','unknown','missing-catalog') -and $info.BackupState -in @('missing','verified'))
         if ($fa) {
             $states = @{installed='نصب شده';'different-catalog'='کاتالوگ متفاوت';'previous-catalog'='کاتالوگ قبلی';'missing-catalog'='فایل ناموجود';unknown='نامشخص'}
             $backups = @{verified='معتبر';missing='موجود نیست';unverified='تایید نشده';invalid='نامعتبر'}
