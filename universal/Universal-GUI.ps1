@@ -5,7 +5,7 @@ Add-Type -AssemblyName System.Drawing
 $ErrorActionPreference = 'Stop'
 $form = New-Object Windows.Forms.Form
 $form.Text = 'OrcaSlicer Persian Help Universal V4'
-$form.ClientSize = New-Object Drawing.Size(760,440)
+$form.ClientSize = New-Object Drawing.Size(760,485)
 $form.StartPosition = 'CenterScreen'
 $lang = New-Object Windows.Forms.ComboBox
 $lang.DropDownStyle = 'DropDownList'
@@ -27,7 +27,20 @@ foreach ($key in @('scan','browse','install','restore','updates')) {
     $form.Controls.Add($b)
     $i++
 }
-$form.Controls.AddRange(@($lang,$list,$log))
+$credit = New-Object Windows.Forms.Label
+$credit.SetBounds(20,414,720,22)
+$credit.Text = 'Prepared and maintained by: Omid Taheri'
+$link = New-Object Windows.Forms.LinkLabel
+$link.SetBounds(20,440,720,24)
+$link.Text = 'https://github.com/coolboysalam/OrcaSlicer-Persian-Help'
+$link.Add_LinkClicked({
+    try {
+        # Open through the unelevated desktop shell where available.
+        $shell = New-Object -ComObject Shell.Application
+        $shell.ShellExecute('https://github.com/coolboysalam/OrcaSlicer-Persian-Help','','','open',1)
+    } catch { $log.AppendText("GitHub: $($link.Text)`r`n") }
+})
+$form.Controls.AddRange(@($lang,$list,$log,$credit,$link))
 $script:found = @()
 function Refresh-List([string]$dir) {
     $list.Items.Clear()
@@ -51,6 +64,7 @@ function Set-Language {
     # Avoid recreating the visible WinForms window handle during language changes.
     $rtl = if ($fa) { [Windows.Forms.RightToLeft]::Yes } else { [Windows.Forms.RightToLeft]::No }
     # Keep control handles and layout stable when switching languages.
+    $credit.Text = if ($fa) { 'تهیه و توسعه: امید طاهری' } else { 'Prepared and maintained by: Omid Taheri' }
     $form.Text = if ($fa) { 'فارسی‌ساز راهنمای OrcaSlicer - Universal V4' } else { 'OrcaSlicer Persian Help Universal V4' }
 }
 function Assert-CatalogWritable([string]$dir) {
