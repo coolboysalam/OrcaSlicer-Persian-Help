@@ -105,6 +105,14 @@ jobs:
           $exe = Join-Path $env:RUNNER_TEMP PrivilegedHelper.exe
           & $csc /nologo /target:exe /platform:x64 /main:PrivilegedHelper /reference:System.Web.Extensions.dll "/out:$exe" @sources
           if ($LASTEXITCODE) { throw 'Standalone helper compilation failed' }
+          $metadata = [System.Diagnostics.FileVersionInfo]::GetVersionInfo($exe)
+          if ($metadata.ProductName -ne 'OrcaSlicer Persian Help Universal' -or
+              $metadata.CompanyName -ne 'Omid Taheri (coolboysalam)' -or
+              $metadata.FileVersion -ne '4.0.0.6' -or
+              $metadata.ProductVersion -ne '4.0.0-preview') {
+            throw 'Executable metadata validation failed'
+          }
+          Write-Output 'EXECUTABLE_METADATA_PASS'
           & powershell.exe -NoProfile -ExecutionPolicy Bypass -STA -File universal/Test-HelperProcess.ps1 -HelperPath $exe
           if ($LASTEXITCODE) { throw 'Standalone helper process test failed' }
       - name: Compile native UAC launcher
@@ -112,6 +120,14 @@ jobs:
         run: |
           & "$env:WINDIR/Microsoft.NET/Framework/v4.0.30319/csc.exe" /nologo /target:winexe /platform:x86 /reference:System.Windows.Forms.dll "/out:$env:GITHUB_WORKSPACE\universal\Launch-Universal.exe" "$env:GITHUB_WORKSPACE\universal\Launch-Universal.cs" "$env:GITHUB_WORKSPACE\universal\AssemblyInfo.cs"
           if ($LASTEXITCODE) { throw 'Launcher compilation failed' }
+          $metadata = [System.Diagnostics.FileVersionInfo]::GetVersionInfo((Join-Path $env:GITHUB_WORKSPACE "universal/Launch-Universal.exe"))
+          if ($metadata.ProductName -ne 'OrcaSlicer Persian Help Universal' -or
+              $metadata.CompanyName -ne 'Omid Taheri (coolboysalam)' -or
+              $metadata.FileVersion -ne '4.0.0.6' -or
+              $metadata.ProductVersion -ne '4.0.0-preview') {
+            throw 'Executable metadata validation failed'
+          }
+          Write-Output 'EXECUTABLE_METADATA_PASS'
       - name: Build Windows preview installer
         shell: pwsh
         run: |
