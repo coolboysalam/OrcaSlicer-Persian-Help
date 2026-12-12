@@ -13,7 +13,41 @@ internal static class NativePrototypeTests
         try { action(); } catch (InvalidDataException) { return; } catch (IOException) { return; }
         throw new Exception("Expected rejection.");
     }
-    static int Main() {
+    static int Main(string[] args) {
+        if (args.Length == 2 && args[0] == "--crash-fixture")
+        {
+            string point = args[1];
+            if (Array.IndexOf(new[]{"after-backup","before-replace","after-replace","after-verification"},point)<0) return 2;
+            string target = Path.Combine(Environment.CurrentDirectory,"OrcaSlicer.mo");
+            NativeCatalogTransaction.Execute(target,"2.5.3",Encoding.ASCII.GetBytes("translated"),false, checkpoint => {
+                if (checkpoint == point) System.Diagnostics.Process.GetCurrentProcess().Kill();
+            });
+            return 3;
+        }
+        foreach (string point in new[]{"after-backup","before-replace","after-replace","after-verification"})
+        {
+            string fixture = Path.Combine(Path.GetTempPath(),Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(fixture);
+            try {
+                string target = Path.Combine(fixture,"OrcaSlicer.mo");
+                File.WriteAllText(target,"original",Encoding.ASCII);
+                using (var child = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo {
+                    FileName = System.Reflection.Assembly.GetExecutingAssembly().Location,
+                    Arguments = "--crash-fixture " + point, WorkingDirectory = fixture,
+                    UseShellExecute = false, CreateNoWindow = true
+                })) {
+                    if (!child.WaitForExit(30000)) { child.Kill(); child.WaitForExit(); throw new IOException("Crash fixture timed out."); }
+                    Check(child.ExitCode != 0 && child.ExitCode != 2 && child.ExitCode != 3);
+                }
+                Check(File.Exists(target+".universal.journal"));
+                var expected = point == "after-backup" ? TransactionRecovery.State.RolledBackOrUnchanged :
+                    point == "before-replace" ? TransactionRecovery.State.Prepared : TransactionRecovery.State.Replaced;
+                Check(TransactionRecovery.Inspect(target,"2.5.3") == expected);
+                Reject(() => NativeCatalogTransaction.Execute(target,"2.5.3",Encoding.ASCII.GetBytes("translated"),false));
+                Check(File.Exists(target+".universal.journal"));
+                Console.WriteLine("PROCESS_CRASH_FIXTURE_PASS " + point);
+            } finally { Directory.Delete(fixture,true); }
+        }
         TransactionRecovery.SelfTest();
         byte[] helperFixture = Encoding.ASCII.GetBytes("helper fixture");
         string helperPin;
