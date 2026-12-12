@@ -90,7 +90,7 @@ jobs:
         run: |
           $csc = "$env:WINDIR/Microsoft.NET/Framework/v4.0.30319/csc.exe"
           $root = Join-Path $env:GITHUB_WORKSPACE universal
-          $sources = @('PrivilegedHelper.cs','ProtectedPathValidator.cs','ProtectedAclValidator.cs','PayloadIntegrityValidator.cs','NativeCatalogTransaction.cs','NativePrototypeTests.cs','HardLinkValidator.cs','VerifiedReadHandle.cs','SecureInstallationResolver.cs','TrustedManifestResolver.cs','SecureWriteBoundary.cs','DirectoryProtection.cs','TransactionRecovery.cs','HelperLaunchPolicy.cs') | ForEach-Object { Join-Path $root $_ }
+          $sources = @('AssemblyInfo.cs','PrivilegedHelper.cs','ProtectedPathValidator.cs','ProtectedAclValidator.cs','PayloadIntegrityValidator.cs','NativeCatalogTransaction.cs','NativePrototypeTests.cs','HardLinkValidator.cs','VerifiedReadHandle.cs','SecureInstallationResolver.cs','TrustedManifestResolver.cs','SecureWriteBoundary.cs','DirectoryProtection.cs','TransactionRecovery.cs','HelperLaunchPolicy.cs') | ForEach-Object { Join-Path $root $_ }
           $exe = Join-Path $env:RUNNER_TEMP NativePrototypeTests.exe
           & $csc /nologo /target:exe /main:NativePrototypeTests /reference:System.Web.Extensions.dll "/out:$exe" @sources
           if ($LASTEXITCODE) { throw 'Native prototype compilation failed' }
@@ -101,7 +101,7 @@ jobs:
         run: |
           $csc = "$env:WINDIR/Microsoft.NET/Framework64/v4.0.30319/csc.exe"
           $root = Join-Path $env:GITHUB_WORKSPACE universal
-          $sources = @('PrivilegedHelper.cs','ProtectedPathValidator.cs','ProtectedAclValidator.cs','PayloadIntegrityValidator.cs','HardLinkValidator.cs','VerifiedReadHandle.cs','SecureInstallationResolver.cs','TrustedManifestResolver.cs','SecureWriteBoundary.cs','DirectoryProtection.cs') | ForEach-Object { Join-Path $root $_ }
+          $sources = @('AssemblyInfo.cs','PrivilegedHelper.cs','ProtectedPathValidator.cs','ProtectedAclValidator.cs','PayloadIntegrityValidator.cs','HardLinkValidator.cs','VerifiedReadHandle.cs','SecureInstallationResolver.cs','TrustedManifestResolver.cs','SecureWriteBoundary.cs','DirectoryProtection.cs') | ForEach-Object { Join-Path $root $_ }
           $exe = Join-Path $env:RUNNER_TEMP PrivilegedHelper.exe
           & $csc /nologo /target:exe /platform:x64 /main:PrivilegedHelper /reference:System.Web.Extensions.dll "/out:$exe" @sources
           if ($LASTEXITCODE) { throw 'Standalone helper compilation failed' }
@@ -110,7 +110,7 @@ jobs:
       - name: Compile native UAC launcher
         shell: pwsh
         run: |
-          & "$env:WINDIR/Microsoft.NET/Framework/v4.0.30319/csc.exe" /nologo /target:winexe /platform:x86 /reference:System.Windows.Forms.dll "/out:$env:GITHUB_WORKSPACE\universal\Launch-Universal.exe" "$env:GITHUB_WORKSPACE\universal\Launch-Universal.cs"
+          & "$env:WINDIR/Microsoft.NET/Framework/v4.0.30319/csc.exe" /nologo /target:winexe /platform:x86 /reference:System.Windows.Forms.dll "/out:$env:GITHUB_WORKSPACE\universal\Launch-Universal.exe" "$env:GITHUB_WORKSPACE\universal\Launch-Universal.cs" "$env:GITHUB_WORKSPACE\universal\AssemblyInfo.cs"
           if ($LASTEXITCODE) { throw 'Launcher compilation failed' }
       - name: Build Windows preview installer
         shell: pwsh
