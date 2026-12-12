@@ -1,4 +1,4 @@
-﻿param([switch]$SelfTest)
+﻿param([switch]$SelfTest,[switch]$Beta6Prototype)
 Add-Type -AssemblyName System.Windows.Forms
 Add-Type -AssemblyName System.Drawing
 $ErrorActionPreference = 'Stop'
@@ -51,9 +51,25 @@ $link.SetBounds(15,545,820,25)
 $link.Text = 'https://github.com/coolboysalam/OrcaSlicer-Persian-Help'
 $link.Add_LinkClicked({ Start-Process $link.Text })
 $form.Controls.AddRange(@($lang,$heading,$scan,$output,$credit,$link))
+if ($Beta6Prototype) {
+    . "$PSScriptRoot/HelperCommunication.ps1"
+    $form.Text = 'OrcaSlicer Persian Help V4 Beta 6 Prototype'
+    $install = New-Object Windows.Forms.Button
+    $restore = New-Object Windows.Forms.Button
+    $install.SetBounds(180,75,150,35)
+    $restore.SetBounds(345,75,150,35)
+    $install.Enabled = $false
+    $restore.Enabled = $false
+    $form.Controls.AddRange(@($install,$restore))
+}
 function Set-Language {
     $fa = $lang.SelectedIndex -eq 1
     $heading.Text = if ($fa) { 'نسخه تشخیصی بتا ۵ — فقط خواندنی؛ نصب و بازیابی غیرفعال است' } else { 'Beta 5 Diagnostic — read-only; install and restore disabled' }
+    if ($Beta6Prototype) {
+        $heading.Text = if ($fa) {'بتا ۶ آزمایشی — موتور نصب هنوز فعال نیست'} else {'Beta 6 prototype — installation engine disabled'}
+        $install.Text = if ($fa) {'نصب فارسی‌ساز'} else {'Install'}
+        $restore.Text = if ($fa) {'بازیابی'} else {'Restore'}
+    }
     $scan.Text = if ($fa) { 'شناسایی' } else { 'Detect' }
     $credit.Text = if ($fa) { 'تهیه و توسعه: امید طاهری' } else { 'Prepared and maintained by: Omid Taheri' }
 }
@@ -135,6 +151,16 @@ if (-not $SelfTest) {
 if ($SelfTest) {
     $lang.SelectedIndex = 1
     if ($scan.Text -ne 'شناسایی' -or -not $output.ReadOnly) { throw 'Diagnostic GUI test failed' }
+    if ($Beta6Prototype) {
+        if ($install.Enabled -or $restore.Enabled) { throw 'Prototype must remain disabled' }
+        foreach ($operation in @('install','restore')) {
+            foreach ($language in @('en','fa')) {
+                $result = Invoke-HelperOperation -Operation $operation -Language $language
+                if ($result.Success -or $result.ExitCode -ne 50) { throw 'Disabled bridge failed' }
+            }
+        }
+        Write-Output 'BETA6_GUI_GATE_PASS'
+    }
     $fixture = Join-Path ([IO.Path]::GetTempPath()) ([Guid]::NewGuid().ToString())
     try {
         $dir = Join-Path $fixture 'resources/i18n/en'
