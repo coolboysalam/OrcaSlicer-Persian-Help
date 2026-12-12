@@ -165,11 +165,17 @@ function Get-CatalogState($d) {
     $target = Join-Path $d.InstallDir 'resources/i18n/en/OrcaSlicer.mo'
     $backup = "$target.universal-$($d.Version).previous"
     $hash = $null
+    $helpCount = $null
+    $validation = 'unknown'
     $state = 'unknown'
     $backupState = 'missing'
     try {
         $manifest = Get-Content -LiteralPath (Join-Path $PSScriptRoot 'manifest.json') -Raw | ConvertFrom-Json
         $entry = $manifest.versions.PSObject.Properties[$d.Version]
+        if ($entry) {
+            $helpCount = $entry.Value.translatedHelpKeys
+            $validation = $entry.Value.validation
+        }
         if (Test-Path -LiteralPath $target -PathType Leaf) {
             $hash = (Get-FileHash -LiteralPath $target -Algorithm SHA256).Hash
             if ($entry -and $entry.Value.status -in @('ready','beta-test') -and $hash -eq $entry.Value.sha256) { $state = 'installed' }
@@ -187,7 +193,7 @@ function Get-CatalogState($d) {
             }
         }
     } catch { $state = 'unknown' }
-    [pscustomobject]@{State=$state;BackupState=$backupState;BackupPath=$backup}
+    [pscustomobject]@{State=$state;BackupState=$backupState;BackupPath=$backup;HelpCount=$helpCount;Validation=$validation}
 }
 function Update-ActionButtons {
     $selected = if ($list.SelectedIndex -ge 0) { $script:found[$list.SelectedIndex] } else { $null }
@@ -207,9 +213,11 @@ function Update-ActionButtons {
         if ($fa) {
             $states = @{installed='نصب شده';'different-catalog'='کاتالوگ متفاوت';'previous-catalog'='کاتالوگ قبلی';'missing-catalog'='فایل ناموجود';unknown='نامشخص'}
             $backups = @{verified='معتبر';missing='موجود نیست';unverified='تایید نشده';invalid='نامعتبر'}
-            "OrcaSlicer $($selected.Version) | $($states[$info.State]) | پشتیبان: $($backups[$info.BackupState])"
+            $details = if ($null -ne $info.HelpCount) { "کلیدهای راهنما: $($info.HelpCount) | " + $(if ($info.Validation -eq 'automated-pass') { 'تست خودکار موفق' } else { 'اعتبارسنجی نامشخص' }) } else { 'اطلاعات بسته موجود نیست' }
+            "OrcaSlicer $($selected.Version) | $($states[$info.State]) | پشتیبان: $($backups[$info.BackupState])`r`n$details"
         } else {
-            "OrcaSlicer $($selected.Version) | $($info.State) | Backup: $($info.BackupState)"
+            $details = if ($null -ne $info.HelpCount) { "Help keys: $($info.HelpCount) | Validation: $($info.Validation)" } else { 'Package details unavailable' }
+            "OrcaSlicer $($selected.Version) | $($info.State) | Backup: $($info.BackupState)`r`n$details"
         }
     }
 }
