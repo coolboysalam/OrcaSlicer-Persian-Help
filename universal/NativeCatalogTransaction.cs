@@ -18,6 +18,11 @@ internal static class NativeCatalogTransaction
         using (var f = new VerifiedReadHandle(path))
             return f.ReadVerified(Limit);
     }
+    private static bool MatchesOriginal(string path, string identity, byte[] original)
+    {
+        using (var file = new VerifiedReadHandle(path))
+            return file.Identity == identity && Hash(file.ReadVerified(Limit)) == Hash(original);
+    }
     private static void WriteNew(string path, byte[] bytes)
     {
         using (var f = new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.None))
@@ -54,7 +59,13 @@ internal static class NativeCatalogTransaction
             directories.Revalidate();
             string journal = target + ".universal.journal";
             if (File.Exists(journal)) throw new IOException("Unresolved transaction journal.");
-            byte[] original = Read(target);
+            byte[] original;
+            string originalIdentity;
+            using (var file = new VerifiedReadHandle(target))
+            {
+                original = file.ReadVerified(Limit);
+                originalIdentity = file.Identity;
+            }
             bool hasBackup = File.Exists(backup), hasChecksum = File.Exists(checksum);
             if (hasBackup != hasChecksum) throw new IOException("Incomplete backup pair.");
             byte[] previous = null;
@@ -86,11 +97,20 @@ internal static class NativeCatalogTransaction
                 }
                 if (fault != null) fault("after-backup");
                 WriteNew(stage, next);
-                if (Hash(Read(stage)) != Hash(next)) throw new IOException("Staging verification failed.");
+                string stageIdentity;
+                using (var file = new VerifiedReadHandle(stage))
+                {
+                    if (Hash(file.ReadVerified(Limit)) != Hash(next)) throw new IOException("Staging verification failed.");
+                    stageIdentity = file.Identity;
+                }
                 if (fault != null) fault("before-replace");
                 RequireOrcaClosed();
-                if (Hash(Read(target)) != Hash(original))
-                    throw new IOException("Catalog changed during transaction.");
+                using (var file = new VerifiedReadHandle(target))
+                    if (file.Identity != originalIdentity || Hash(file.ReadVerified(Limit)) != Hash(original))
+                        throw new IOException("Catalog identity or content changed during transaction.");
+                using (var file = new VerifiedReadHandle(stage))
+                    if (file.Identity != stageIdentity || Hash(file.ReadVerified(Limit)) != Hash(next))
+                        throw new IOException("Staging identity or content changed during transaction.");
                 directories.Revalidate();
                 File.Replace(stage, target, rollback);
                 directories.Revalidate();
@@ -105,7 +125,7 @@ internal static class NativeCatalogTransaction
                 if (File.Exists(rollback)) File.Replace(rollback, target, null);
                 directories.Revalidate();
                 // Keep journal if the original cannot be verified.
-                if (Hash(Read(target)) == Hash(original) && !File.Exists(rollback))
+                if (MatchesOriginal(target, originalIdentity, original) && !File.Exists(rollback))
                 {
                     if (File.Exists(stage)) File.Delete(stage);
                     File.Delete(journal);
