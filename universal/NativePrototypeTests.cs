@@ -126,6 +126,8 @@ internal static class NativePrototypeTests
                 catch (IOException) { blocked = true; }
                 catch (UnauthorizedAccessException) { blocked = true; }
                 if (!blocked || !Directory.Exists(held)) throw new Exception("Directory rename was not blocked while handle retained.");
+                protection.Revalidate();
+                Console.WriteLine("DIRECTORY_IDENTITY_REVALIDATION_PASS");
             }
             Directory.Move(held,moved);
             Directory.Delete(moved);
