@@ -66,6 +66,19 @@ $link.Add_LinkClicked({
 })
 $form.Controls.AddRange(@($lang,$list,$log,$credit,$link))
 $script:found = @()
+# Keep diagnostic logs in the protected installer directory, not an elevated user-selected path.
+function Write-InstallerLog([string]$message) {
+    $log.AppendText($message + "`r`n")
+    if ($SelfTest) { return }
+    try {
+        $path = Join-Path $PSScriptRoot 'installer.log'
+        if ((Test-Path -LiteralPath $path) -and (Get-Item -LiteralPath $path).Length -gt 1048576) {
+            Move-Item -LiteralPath $path -Destination "$path.1" -Force
+        }
+        $line = "[{0}] {1}" -f [DateTimeOffset]::Now.ToString('o'), ($message -replace '[\r\n]+',' | ')
+        [IO.File]::AppendAllText($path,$line + [Environment]::NewLine,(New-Object Text.UTF8Encoding($false)))
+    } catch { $log.AppendText("Diagnostic log could not be saved.`r`n") }
+}
 # Store only a validated language preference; never load executable settings.
 function Get-PreferredLanguage {
     try {
@@ -132,6 +145,8 @@ function Invoke-Catalog([bool]$restore) {
         $message = if ($restore) { 'Restore the first saved catalog? It may contain an older translation. / بازیابی نخستین فایل پشتیبان؟ ممکن است شامل ترجمه قدیمی باشد.' } else { 'Install Persian help? The current catalog will be backed up on first install. / نصب راهنمای فارسی؟ فایل فعلی در نخستین نصب پشتیبان‌گیری می‌شود.' }
         $answer = [Windows.Forms.MessageBox]::Show("$message`n$($d.InstallDir)",'Universal V4','YesNo','Question')
         if ($answer -ne 'Yes') { return }
+        $operation = if ($restore) { 'RESTORE' } else { 'INSTALL' }
+        Write-InstallerLog "$operation START version=$($d.Version) path=$($d.InstallDir)"
         $progress.Value = 20
         $progress.Refresh()
         Assert-CatalogWritable $d.InstallDir
@@ -139,11 +154,12 @@ function Invoke-Catalog([bool]$restore) {
         $progress.Refresh()
         $result = & "$PSScriptRoot/Install-Universal.ps1" -InstallDir $d.InstallDir -RestorePrevious:$restore -AllowBeta
         $progress.Value = 100
-        $log.AppendText(($result | Out-String))
+        Write-InstallerLog ($result | Out-String).Trim()
         $info = Get-CatalogState $d
+        Write-InstallerLog "$operation SUCCESS version=$($d.Version) catalog=$($info.State) backup=$($info.BackupState)"
         $log.AppendText("Backup: $($info.BackupState) | $($info.BackupPath)`r`n")
         Update-ActionButtons
-    } catch { $progress.Value = 0; $log.AppendText("$($_.Exception.Message)`r`n") }
+    } catch { $progress.Value = 0; Write-InstallerLog "CATALOG ERROR: $($_.Exception.Message)" }
 }
 function Get-CatalogState($d) {
     $target = Join-Path $d.InstallDir 'resources/i18n/en/OrcaSlicer.mo'
@@ -203,7 +219,7 @@ $lang.Add_SelectedIndexChanged({
     try { Set-Language; Save-PreferredLanguage } catch {
         $message = $_ | Out-String
         $log.AppendText($message)
-        try { Add-Content -LiteralPath (Join-Path $PSScriptRoot 'installer.log') -Value $message } catch {}
+        Write-InstallerLog $message
     }
 })
 $buttons.scan.Add_Click({ try { Refresh-List } catch { $log.AppendText("$($_.Exception.Message)`r`n") } })
@@ -218,7 +234,7 @@ $buttons.updates.Add_Click({
         if ($list.SelectedIndex -lt 0) { throw 'Select an installation / یک نصب را انتخاب کنید' }
         $d = $script:found[$list.SelectedIndex]
         $result = & "$PSScriptRoot/Update-Online.ps1" -InstallDir $d.InstallDir
-        $log.AppendText(($result | Out-String))
+        Write-InstallerLog "UPDATE CHECK version=$($d.Version): $(($result | Out-String).Trim())"
         if (($result | Out-String) -match '^Available:') {
             if ([Windows.Forms.MessageBox]::Show('Download and install? / دانلود و نصب شود؟','Universal V4','YesNo','Question') -eq 'Yes') {
                 Assert-CatalogWritable $d.InstallDir
