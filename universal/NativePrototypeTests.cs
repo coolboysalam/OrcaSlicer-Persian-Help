@@ -304,6 +304,35 @@ internal static class NativePrototypeTests
                 if (victim == "target") Check(File.Exists(catalog+".universal.journal"));
                 Console.WriteLine("SAME_CONTENT_IDENTITY_SWAP_REJECTED " + victim);
             }
+            foreach (string damage in new[]{"rollback-content","rollback-identity","rollback-missing","target-content"})
+            {
+                string fixture = Path.Combine(dir,Guid.NewGuid().ToString("N"));
+                Directory.CreateDirectory(fixture);
+                string catalog = Path.Combine(fixture,"OrcaSlicer.mo");
+                File.WriteAllBytes(catalog,original);
+                bool injected = false;
+                Reject(() => NativeCatalogTransaction.Execute(catalog,"2.5.3",verified,false, checkpoint => {
+                    if (checkpoint != "after-replace") return;
+                    string rb = Directory.GetFiles(fixture,"*.rollback")[0];
+                    if (damage == "rollback-content") File.WriteAllText(rb,"damaged");
+                    else if (damage == "rollback-identity") {
+                        File.Move(rb,rb+".displaced");
+                        File.WriteAllBytes(rb,original);
+                    }
+                    else if (damage == "rollback-missing") File.Delete(rb);
+                    else File.WriteAllText(catalog,"external-change");
+                    injected = true;
+                    throw new IOException("Injected recovery fault.");
+                }));
+                Check(injected);
+                Check(File.Exists(catalog+".universal.journal"));
+                Check(File.ReadAllText(catalog+".universal-2.5.3.previous") == "original");
+                Check(Directory.GetFiles(fixture,"*.rollback").Length == (damage == "rollback-missing" ? 0 : 1));
+                if (damage == "target-content") Check(File.ReadAllText(catalog) == "external-change");
+                else Check(Convert.ToBase64String(File.ReadAllBytes(catalog)) == Convert.ToBase64String(verified));
+                Reject(() => NativeCatalogTransaction.Execute(catalog,"2.5.3",verified,false));
+                Console.WriteLine("ROLLBACK_TAMPER_REJECTED " + damage);
+            }
             File.WriteAllText(backup,"damaged");
             Reject(() => NativeCatalogTransaction.Execute(target,"2.5.3",verified,false));
             Reject(() => NativeCatalogTransaction.Execute(target,"2.5.3",null,true));
