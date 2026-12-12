@@ -166,6 +166,7 @@ function Get-CatalogState($d) {
     $backup = "$target.universal-$($d.Version).previous"
     $hash = $null
     $helpCount = $null
+    $installedRelease = $null
     $validation = 'unknown'
     $state = 'unknown'
     $backupState = 'missing'
@@ -178,8 +179,14 @@ function Get-CatalogState($d) {
         }
         if (Test-Path -LiteralPath $target -PathType Leaf) {
             $hash = (Get-FileHash -LiteralPath $target -Algorithm SHA256).Hash
-            if ($entry -and $entry.Value.status -in @('ready','beta-test') -and $hash -eq $entry.Value.sha256) { $state = 'installed' }
-            else { $state = 'different-catalog' }
+            if ($entry -and $entry.Value.status -in @('ready','beta-test') -and $hash -eq $entry.Value.sha256) { $state = 'installed'; $installedRelease = $entry.Value.catalogRelease }
+            else {
+                $state = 'different-catalog'
+                if ($entry) {
+                    $matches = @($entry.Value.knownLegacyCatalogs | Where-Object { $_ -and $_.sha256 -eq $hash })
+                    if ($matches.Count -eq 1) { $installedRelease = $matches[0].release }
+                }
+            }
         } else { $state = 'missing-catalog' }
         if ((Test-Path -LiteralPath "$backup.sha256" -PathType Leaf) -and -not (Test-Path -LiteralPath $backup -PathType Leaf)) { $backupState = 'invalid' }
         if (Test-Path -LiteralPath $backup -PathType Leaf) {
@@ -193,7 +200,7 @@ function Get-CatalogState($d) {
             }
         }
     } catch { $state = 'unknown' }
-    [pscustomobject]@{State=$state;BackupState=$backupState;BackupPath=$backup;HelpCount=$helpCount;Validation=$validation}
+    [pscustomobject]@{State=$state;BackupState=$backupState;BackupPath=$backup;HelpCount=$helpCount;Validation=$validation;InstalledRelease=$installedRelease}
 }
 function Update-ActionButtons {
     $selected = if ($list.SelectedIndex -ge 0) { $script:found[$list.SelectedIndex] } else { $null }
@@ -214,10 +221,12 @@ function Update-ActionButtons {
             $states = @{installed='نصب شده';'different-catalog'='کاتالوگ متفاوت';'previous-catalog'='کاتالوگ قبلی';'missing-catalog'='فایل ناموجود';unknown='نامشخص'}
             $backups = @{verified='معتبر';missing='موجود نیست';unverified='تایید نشده';invalid='نامعتبر'}
             $details = if ($null -ne $info.HelpCount) { "کلیدهای راهنما: $($info.HelpCount) | " + $(if ($info.Validation -eq 'automated-pass') { 'تست خودکار موفق' } else { 'اعتبارسنجی نامشخص' }) } else { 'اطلاعات بسته موجود نیست' }
-            "OrcaSlicer $($selected.Version) | $($states[$info.State]) | پشتیبان: $($backups[$info.BackupState])`r`n$details"
+            $release = if ($info.InstalledRelease) { $info.InstalledRelease } else { 'نامشخص' }
+            "OrcaSlicer $($selected.Version) | $($states[$info.State]) | پشتیبان: $($backups[$info.BackupState])`r`n$details | نسخه نصب‌شده: $release"
         } else {
             $details = if ($null -ne $info.HelpCount) { "Help keys: $($info.HelpCount) | Validation: $($info.Validation)" } else { 'Package details unavailable' }
-            "OrcaSlicer $($selected.Version) | $($info.State) | Backup: $($info.BackupState)`r`n$details"
+            $release = if ($info.InstalledRelease) { $info.InstalledRelease } else { 'Unknown' }
+            "OrcaSlicer $($selected.Version) | $($info.State) | Backup: $($info.BackupState)`r`n$details | Installed: $release"
         }
     }
 }
