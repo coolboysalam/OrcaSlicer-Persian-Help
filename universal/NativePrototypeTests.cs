@@ -34,6 +34,19 @@ internal static class NativePrototypeTests
             Check(File.ReadAllText(target) == "original");
             using (var gate = new FileStream(target+".universal.lock",FileMode.Open,FileAccess.ReadWrite,FileShare.None))
                 Reject(() => NativeCatalogTransaction.Execute(target,"2.5.3",verified,false));
+            foreach (string point in new[] {"after-backup","before-replace","after-replace","after-verification"})
+            {
+                bool injected = false;
+                Reject(() => NativeCatalogTransaction.Execute(target,"2.5.3",verified,false, checkpoint => {
+                    if (checkpoint == point) { injected = true; throw new IOException("Injected fault: " + point); }
+                }));
+                Check(injected);
+                Check(File.ReadAllText(target) == "original");
+                Check(File.ReadAllText(backup) == "original");
+                Check(Directory.GetFiles(dir,"*.stage").Length == 0);
+                Check(Directory.GetFiles(dir,"*.rollback").Length == 0);
+                Console.WriteLine("FAULT_ROLLBACK_PASS " + point);
+            }
             File.WriteAllText(backup,"damaged");
             Reject(() => NativeCatalogTransaction.Execute(target,"2.5.3",verified,false));
             Reject(() => NativeCatalogTransaction.Execute(target,"2.5.3",null,true));
