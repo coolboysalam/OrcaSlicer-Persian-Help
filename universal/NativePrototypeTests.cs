@@ -14,6 +14,7 @@ internal static class NativePrototypeTests
         throw new Exception("Expected rejection.");
     }
     static int Main() {
+        TransactionRecovery.SelfTest();
         Check(PrivilegedHelper.ValidOperation(new[] {"install","desktop-default"}));
         Check(PrivilegedHelper.ValidOperation(new[] {"restore","desktop-default"}));
         Check(!PrivilegedHelper.ValidOperation(null));
