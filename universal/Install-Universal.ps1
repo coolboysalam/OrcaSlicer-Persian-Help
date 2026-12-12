@@ -32,22 +32,47 @@ if ($RestorePrevious) {
 }
 if ((Get-FileHash -LiteralPath $source -Algorithm SHA256).Hash -ne $expected) { throw 'Source hash mismatch.' }
 if (-not $PSCmdlet.ShouldProcess($target, 'Replace English help catalog')) { return }
-$rollback = "$target.universal-$([guid]::NewGuid().ToString('N')).rollback"
+$lockPath = "$target.universal.lock"
+$lock = [IO.File]::Open($lockPath,[IO.FileMode]::OpenOrCreate,[IO.FileAccess]::ReadWrite,[IO.FileShare]::None)
 try {
+$rollback = "$target.universal-$([guid]::NewGuid().ToString('N')).rollback"
+$backupStage = "$backup.$([guid]::NewGuid().ToString('N')).tmp"
+$hashStage = "$backupStage.sha256"
+try {
+    if (-not $RestorePrevious) {
+        $hasBackup = Test-Path -LiteralPath $backup -PathType Leaf
+        $hasHash = Test-Path -LiteralPath $backupHash -PathType Leaf
+        if ($hasBackup -ne $hasHash) { throw 'Incomplete backup pair; preserve files for manual recovery.' }
+        if ($hasBackup) {
+            $saved = (Get-Content -LiteralPath $backupHash -Raw).Trim()
+            if ($saved -notmatch '^[a-fA-F0-9]{64}$' -or (Get-FileHash -LiteralPath $backup).Hash -ne $saved) { throw 'Existing backup is invalid; installation blocked.' }
+        } else {
+            $original = (Get-FileHash -LiteralPath $target).Hash
+            Copy-Item -LiteralPath $target -Destination $backupStage
+            if ((Get-FileHash -LiteralPath $backupStage).Hash -ne $original) { throw 'Backup staging mismatch.' }
+            [IO.File]::WriteAllText($hashStage,$original,[Text.Encoding]::ASCII)
+            foreach ($file in @($backupStage,$hashStage)) {
+                $stream = [IO.File]::Open($file,[IO.FileMode]::Open,[IO.FileAccess]::ReadWrite,[IO.FileShare]::None)
+                try { $stream.Flush($true) } finally { $stream.Dispose() }
+            }
+            [IO.File]::Move($backupStage,$backup)
+            [IO.File]::Move($hashStage,$backupHash)
+        }
+    }
     Copy-Item -LiteralPath $source -Destination $stage
     if ((Get-FileHash -LiteralPath $stage -Algorithm SHA256).Hash -ne $expected) { throw 'Staging hash mismatch.' }
     if (Get-Process -Name 'orca-slicer','OrcaSlicer' -ErrorAction SilentlyContinue) { throw 'OrcaSlicer is running.' }
     [IO.File]::Replace($stage, $target, $rollback)
     if ((Get-FileHash -LiteralPath $target -Algorithm SHA256).Hash -ne $expected) { throw 'Installed hash mismatch.' }
-    if (-not $RestorePrevious -and -not (Test-Path -LiteralPath $backup)) {
-        Copy-Item -LiteralPath $rollback -Destination $backup
-        (Get-FileHash -LiteralPath $backup -Algorithm SHA256).Hash | Set-Content -LiteralPath $backupHash -Encoding ASCII
-    }
     Remove-Item -LiteralPath $rollback -ErrorAction SilentlyContinue
     Write-Output 'Catalog operation completed.'
 } catch {
     if (Test-Path -LiteralPath $rollback -PathType Leaf) { [IO.File]::Replace($rollback, $target, $null) }
     throw
 } finally {
-    if (Test-Path -LiteralPath $stage) { Remove-Item -LiteralPath $stage -ErrorAction SilentlyContinue }
+    foreach ($file in @($stage,$backupStage,$hashStage)) {
+        if (Test-Path -LiteralPath $file) { Remove-Item -LiteralPath $file -ErrorAction SilentlyContinue }
+    }
 }
+} finally { $lock.Dispose() }
+
