@@ -17,27 +17,31 @@ internal static class PrivilegedHelper
     {
         if (!ValidOperation(args)) throw new ArgumentException("Invalid command.");
         var installation = SecureInstallationResolver.Resolve();
-        using (var catalog = new VerifiedReadHandle(installation.Catalog))
-            catalog.ReadVerified(32 * 1024 * 1024);
-        if (args[0] == "install")
-            TrustedManifestResolver.Resolve(installation.Version);
-        else
+        using (var directories = new DirectoryProtection(Path.GetDirectoryName(installation.Catalog)))
         {
-            string backup = installation.Catalog + ".universal-" + installation.Version + ".previous";
-            string checksum = backup + ".sha256";
-            foreach (string path in new[] {backup, checksum})
+            SecureWriteBoundary.Screen(installation);
+            using (var catalog = new VerifiedReadHandle(installation.Catalog))
+                catalog.ReadVerified(32 * 1024 * 1024);
+            if (args[0] == "install")
+                TrustedManifestResolver.Resolve(installation.Version);
+            else
             {
-                ProtectedPathValidator.ValidateExistingPath(path);
-                ProtectedAclValidator.ScreenExistingObject(path);
-            }
-            using (var b = new VerifiedReadHandle(backup))
-            using (var h = new VerifiedReadHandle(checksum))
-            using (var sha = System.Security.Cryptography.SHA256.Create())
-            {
-                string actual = BitConverter.ToString(sha.ComputeHash(b.ReadVerified(32 * 1024 * 1024))).Replace("-", "");
-                string expected = System.Text.Encoding.ASCII.GetString(h.ReadVerified(128)).Trim();
-                if (!String.Equals(actual, expected, StringComparison.OrdinalIgnoreCase))
-                    throw new InvalidDataException("Backup integrity failure.");
+                string backup = installation.Catalog + ".universal-" + installation.Version + ".previous";
+                string checksum = backup + ".sha256";
+                foreach (string path in new[] {backup, checksum})
+                {
+                    ProtectedPathValidator.ValidateExistingPath(path);
+                    ProtectedAclValidator.ScreenExistingObject(path);
+                }
+                using (var b = new VerifiedReadHandle(backup))
+                using (var h = new VerifiedReadHandle(checksum))
+                using (var sha = System.Security.Cryptography.SHA256.Create())
+                {
+                    string actual = BitConverter.ToString(sha.ComputeHash(b.ReadVerified(32 * 1024 * 1024))).Replace("-", "");
+                    string expected = System.Text.Encoding.ASCII.GetString(h.ReadVerified(128)).Trim();
+                    if (!String.Equals(actual, expected, StringComparison.OrdinalIgnoreCase))
+                        throw new InvalidDataException("Backup integrity failure.");
+                }
             }
         }
     }
