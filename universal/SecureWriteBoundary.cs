@@ -22,6 +22,8 @@ internal static class SecureWriteBoundary
         bool h = ScreenFile(backup + ".sha256", true);
         if (b != h) throw new IOException("Incomplete backup pair.");
         ScreenFile(target + ".universal.lock", true);
+        if (ScreenFile(target + ".universal.journal", true))
+            throw new IOException("Unresolved transaction journal.");
         foreach (string path in Directory.EnumerateFileSystemEntries(directory, "OrcaSlicer.mo.*"))
         {
             if (path.EndsWith(".stage", StringComparison.OrdinalIgnoreCase) ||
