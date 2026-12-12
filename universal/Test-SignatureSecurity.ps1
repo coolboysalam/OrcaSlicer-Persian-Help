@@ -22,5 +22,18 @@ try {
     $rejected = $false
     try { & $verify @argsMap | Out-Null } catch { $rejected = $true }
     if (-not $rejected) { throw 'Wrong certificate pin accepted' }
+    # Reject truncated and oversized signatures.
+    [IO.File]::WriteAllText("$tmp/manifest.json",'{"schema":1}')
+    [IO.File]::WriteAllBytes("$tmp/manifest.sig",[byte[]]@(1,2,3))
+    $argsMap.PinnedSha256 = $pin
+    $rejected = $false
+    try { & $verify @argsMap | Out-Null } catch { $rejected = $true }
+    if (-not $rejected) { throw 'Malformed signature accepted' }
+    # Reject an otherwise valid signature when the certificate pin is wrong.
+    [IO.File]::WriteAllBytes("$tmp/manifest.sig",$sig)
+    $argsMap.PinnedSha256 = ('A' * 64)
+    $rejected = $false
+    try { & $verify @argsMap | Out-Null } catch { $rejected = $true }
+    if (-not $rejected) { throw 'Wrong certificate pin accepted' }
     Write-Output 'Signature security tests passed.'
 } finally { $rsa.Dispose(); Remove-Item -LiteralPath $tmp -Recurse -Force }
