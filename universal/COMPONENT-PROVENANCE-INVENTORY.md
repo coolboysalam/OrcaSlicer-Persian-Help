@@ -79,3 +79,7 @@ This is useful evidence for the translation workflow, but it does not by itself 
 The two ZIP packages are tracked as binary Git blobs. The connected GitHub file inspection interface returns text files but does not expose the binary archive bytes for extraction in this workflow. Therefore no claim is made here about the archives' internal members, notices, bundled executables, or licenses.
 
 Required to finish this portion: obtain the exact two ZIP files as conversation attachments or provide their extracted directory listings plus contents of all license/notice files. Until then, the ZIP member inventory remains OPEN.
+
+## Archive audit completed
+
+CI run https://github.com/coolboysalam/OrcaSlicer-Persian-Help/actions/runs/48975822077 succeeded. V2 contains 14 files; V3.5 contains 12. Neither contains a standalone LICENSE or an OrcaSlicer executable. V2 contains an original English MO backup and editable PO; V3.5 contains CREDITS.md and editable JSON/TSV translation data. Both contain derived MO catalogs and installer scripts. Member names and SHA-256 hashes are in the CI report. This supersedes the earlier archive access blocker, but does not establish ownership. Proposed license for new project-owned code and compatible derived material: AGPL-3.0, subject to rights confirmation and upstream notices. No certificate has been issued.
