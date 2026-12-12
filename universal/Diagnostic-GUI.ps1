@@ -6,23 +6,30 @@ $form = New-Object Windows.Forms.Form
 $form.Text = 'OrcaSlicer Persian Help V4 Beta 5 Diagnostic'
 $form.ClientSize = New-Object Drawing.Size(850,450)
 $form.StartPosition = 'CenterScreen'
+$form.Font = New-Object Drawing.Font('Segoe UI',10)
+$form.BackColor = [Drawing.Color]::FromArgb(245,247,250)
+$form.ClientSize = New-Object Drawing.Size(850,580)
+$form.MinimumSize = $form.Size
+$script:items = @()
+$script:settings = 'HKCU:\Software\OrcaPersianHelpDiagnostic'
 $lang = New-Object Windows.Forms.ComboBox
 $lang.SetBounds(680,15,150,30)
 $lang.DropDownStyle = 'DropDownList'
 [void]$lang.Items.AddRange(@('English','فارسی'))
 $heading = New-Object Windows.Forms.Label
 $heading.SetBounds(15,15,650,55)
+$heading.Font = New-Object Drawing.Font('Segoe UI',12,[Drawing.FontStyle]::Bold)
 $scan = New-Object Windows.Forms.Button
 $scan.SetBounds(15,75,150,35)
 $output = New-Object Windows.Forms.TextBox
-$output.SetBounds(15,120,820,260)
+$output.SetBounds(15,120,820,390)
 $output.Multiline = $true
 $output.ReadOnly = $true
 $output.ScrollBars = 'Both'
 $credit = New-Object Windows.Forms.Label
-$credit.SetBounds(15,390,820,25)
+$credit.SetBounds(15,520,820,25)
 $link = New-Object Windows.Forms.LinkLabel
-$link.SetBounds(15,415,820,25)
+$link.SetBounds(15,545,820,25)
 $link.Text = 'https://github.com/coolboysalam/OrcaSlicer-Persian-Help'
 $link.Add_LinkClicked({ Start-Process $link.Text })
 $form.Controls.AddRange(@($lang,$heading,$scan,$output,$credit,$link))
@@ -32,15 +39,73 @@ function Set-Language {
     $scan.Text = if ($fa) { 'شناسایی' } else { 'Detect' }
     $credit.Text = if ($fa) { 'تهیه و توسعه: امید طاهری' } else { 'Prepared and maintained by: Omid Taheri' }
 }
-function Scan-Installations {
+function Get-Text($en,$faText) {
+    if ($lang.SelectedIndex -eq 1) { return $faText }; return $en
+}
+function Show-Installations {
+    $lines = @()
+    $manifestPath = Join-Path $PSScriptRoot 'manifest.json'
+    if ($SelfTest) { return }
     try {
-        $items = @(& "$PSScriptRoot/Detect-OrcaSlicer.ps1")
-        $output.Text = ($items | Select-Object ProductVersion,InstallationType,Status,InstallDir | Format-List | Out-String)
+        $manifest = Get-Content -LiteralPath $manifestPath -Raw | ConvertFrom-Json
+        foreach ($d in $script:items) {
+            $lines += "$(Get-Text 'Version' 'نسخه'): $($d.ProductVersion)"
+            $lines += "$(Get-Text 'Installation type' 'نوع نصب'): $($d.InstallationType)"
+            $lines += "$(Get-Text 'Package status' 'وضعیت بسته'): $($d.Status)"
+            $lines += "$(Get-Text 'Path' 'مسیر'): $($d.InstallDir)"
+            if ($d.InstallationType -eq 'store') { $lines += (Get-Text 'Store: unsupported for installation' 'نسخه فروشگاه: نصب پشتیبانی نمی‌شود'); $lines += ''; continue }
+            $entry = $null
+            if ($d.Version) { $entry = $manifest.versions.PSObject.Properties[$d.Version] }
+            $target = Join-Path $d.InstallDir 'resources/i18n/en/OrcaSlicer.mo'
+            if ($entry) { $lines += "$(Get-Text 'Available translated keys' 'تعداد کلیدهای ترجمه بسته'): $($entry.Value.translatedHelpKeys)" }
+            try {
+                $hash = (Get-FileHash -LiteralPath $target -Algorithm SHA256).Hash
+                $release = Get-Text 'Unknown / different catalog' 'ناشناخته یا کاتالوگ متفاوت'
+                if ($entry) {
+                    if ($hash -eq $entry.Value.sha256) { $release = $entry.Value.catalogRelease }
+                    foreach ($legacy in @($entry.Value.knownLegacyCatalogs)) { if ($legacy -and $hash -eq $legacy.sha256) { $release = $legacy.release } }
+                }
+                $lines += "$(Get-Text 'Catalog release' 'نسخه کاتالوگ'): $release"
+                $lines += "SHA-256: $hash"
+                if ($d.Version) {
+                    $backup = "$target.universal-$($d.Version).previous"
+                    $side = "$backup.sha256"
+                    $state = Get-Text 'Missing' 'موجود نیست'
+                    if ((Test-Path -LiteralPath $backup) -or (Test-Path -LiteralPath $side)) {
+                        $state = Get-Text 'Incomplete / invalid' 'ناقص یا نامعتبر'
+                        if ((Test-Path -LiteralPath $backup -PathType Leaf) -and (Test-Path -LiteralPath $side -PathType Leaf)) {
+                            $expected = (Get-Content -LiteralPath $side -Raw).Trim()
+                            if ($expected -match '^[0-9a-fA-F]{64}$' -and (Get-FileHash -LiteralPath $backup -Algorithm SHA256).Hash -eq $expected) { $state = Get-Text 'Verified' 'تأیید شده' }
+                        }
+                    }
+                    $lines += "$(Get-Text 'Backup' 'پشتیبان'): $state"
+                }
+            } catch { $lines += "$(Get-Text 'Catalog/backup unavailable' 'کاتالوگ یا پشتیبان قابل بررسی نیست'): $($_.Exception.Message)" }
+            $lines += ''
+        }
+        if (-not $lines.Count) { $lines += (Get-Text 'No installation detected' 'نسخه‌ای شناسایی نشد') }
+        $output.Text = $lines -join [Environment]::NewLine
     } catch { $output.Text = $_.Exception.Message }
 }
-$lang.Add_SelectedIndexChanged({ Set-Language })
+function Scan-Installations {
+    try { $script:items = @(& "$PSScriptRoot/Detect-OrcaSlicer.ps1"); Show-Installations }
+    catch { $output.Text = $_.Exception.Message }
+}
+$lang.Add_SelectedIndexChanged({
+    Set-Language
+    if (-not $SelfTest) {
+        try {
+            [void](New-Item -Path $script:settings -Force)
+            Set-ItemProperty -Path $script:settings -Name Language -Value $(if ($lang.SelectedIndex -eq 1) {'fa'} else {'en'})
+        } catch {}
+        Show-Installations
+    }
+})
 $scan.Add_Click({ Scan-Installations })
-$lang.SelectedIndex = 0
+if (-not $SelfTest) {
+    $saved = Get-ItemProperty -Path $script:settings -Name Language -ErrorAction SilentlyContinue
+    if ($saved.Language -eq 'fa') { $lang.SelectedIndex = 1 } else { $lang.SelectedIndex = 0 }
+} else { $lang.SelectedIndex = 0 }
 if ($SelfTest) {
     $lang.SelectedIndex = 1
     if ($scan.Text -ne 'شناسایی' -or -not $output.ReadOnly) { throw 'Diagnostic GUI test failed' }
