@@ -49,7 +49,25 @@ param([string]$InstallDir)
     & "$engine/Install-Universal.ps1" -InstallDir $app -RestorePrevious
     Assert-Hash $target $original
     Write-Output 'Actual Beta MO payload install and restore passed in temporary fixture.'
+    # Simulate incomplete backup metadata and concurrent operation.
+    $hashFile = "$backup.sha256"
+    $savedHash = Get-Content -LiteralPath $hashFile -Raw
+    Remove-Item -LiteralPath $hashFile
+    Assert-Rejected { & "$engine/Install-Universal.ps1" -InstallDir $app -AllowBeta }
+    Assert-Rejected { & "$engine/Install-Universal.ps1" -InstallDir $app -RestorePrevious }
+    Assert-Hash $target $original
+    Assert-Hash $backup $original
+    [IO.File]::WriteAllText($hashFile,$savedHash)
+    $lock = [IO.File]::Open("$target.universal.lock",[IO.FileMode]::OpenOrCreate,[IO.FileAccess]::ReadWrite,[IO.FileShare]::None)
+    try {
+        Assert-Rejected { & "$engine/Install-Universal.ps1" -InstallDir $app -AllowBeta }
+        Assert-Rejected { & "$engine/Install-Universal.ps1" -InstallDir $app -RestorePrevious }
+        Assert-Hash $target $original
+    } finally { $lock.Dispose() }
+    Write-Output 'Incomplete backup and concurrent operation rejection passed.'
     [IO.File]::WriteAllText($backup,'corrupted backup')
+    Assert-Rejected { & "$engine/Install-Universal.ps1" -InstallDir $app -AllowBeta }
+    Assert-Hash $target $original
     Assert-Rejected { & "$engine/Install-Universal.ps1" -InstallDir $app -RestorePrevious }
     Assert-Hash $target $original
     Write-Output 'Synthetic install and restore tests passed.'
