@@ -54,6 +54,34 @@ internal static class TransactionRecovery
             throw new InvalidDataException("Noncanonical journal.");
         return fields;
     }
+    // Read-only inspection for isolated fixtures. Never authorizes writes.
+    private static string InspectHash(string path, bool optional)
+    {
+        try
+        {
+            using (var file = new VerifiedReadHandle(path))
+            using (var sha = SHA256.Create())
+                return BitConverter.ToString(sha.ComputeHash(file.ReadVerified(32 * 1024 * 1024))).Replace("-", "");
+        }
+        catch (FileNotFoundException) { if (optional) return null; throw; }
+    }
+    internal static State Inspect(string target, string version)
+    {
+        try
+        {
+            using (var directories = new DirectoryProtection(Path.GetDirectoryName(Path.GetFullPath(target))))
+            {
+                string[] fields;
+                using (var journal = new VerifiedReadHandle(target + ".universal.journal"))
+                    fields = DecodeJournal(journal.ReadVerified(256));
+                if (fields[1] != version) return State.Ambiguous;
+                string prefix = target + "." + fields[2];
+                return Classify(fields[3], fields[4], InspectHash(target,false),
+                    InspectHash(prefix + ".stage",true), InspectHash(prefix + ".rollback",true));
+            }
+        }
+        catch (Exception) { return State.Ambiguous; }
+    }
     internal static void SelfTest()
     {
         string a = new string('a',64), b = new string('b',64), c = new string('c',64);
@@ -77,6 +105,33 @@ internal static class TransactionRecovery
             try { DecodeJournal(invalid); } catch (InvalidDataException) { rejected = true; }
             if (!rejected) throw new InvalidOperationException("Invalid journal accepted.");
         }
+        string root = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(root);
+        try
+        {
+            string target = Path.Combine(root,"OrcaSlicer.mo");
+            byte[] oldBytes = new byte[]{1,2,3}, newBytes = new byte[]{4,5,6};
+            string oldHash, newHash;
+            using (var sha = SHA256.Create())
+            {
+                oldHash = BitConverter.ToString(sha.ComputeHash(oldBytes)).Replace("-","");
+                newHash = BitConverter.ToString(sha.ComputeHash(newBytes)).Replace("-","");
+            }
+            File.WriteAllBytes(target,oldBytes);
+            File.WriteAllBytes(target+".universal.journal",EncodeJournal("2.5.3",token,oldHash,newHash));
+            string stage = target+"."+token+".stage", rollback = target+"."+token+".rollback";
+            if (Inspect(target,"2.5.3") != State.RolledBackOrUnchanged) throw new IOException("Unchanged inspection failed.");
+            File.WriteAllBytes(stage,newBytes);
+            if (Inspect(target,"2.5.3") != State.Prepared) throw new IOException("Prepared inspection failed.");
+            File.Replace(stage,target,rollback);
+            if (Inspect(target,"2.5.3") != State.Replaced) throw new IOException("Replaced inspection failed.");
+            if (Inspect(target,"2.5.2") != State.Ambiguous) throw new IOException("Version mismatch accepted.");
+            File.WriteAllBytes(rollback,new byte[]{9});
+            if (Inspect(target,"2.5.3") != State.Ambiguous) throw new IOException("Corrupt rollback accepted.");
+            if (!File.Exists(rollback) || !File.Exists(target+".universal.journal")) throw new IOException("Inspection mutated files.");
+        }
+        finally { Directory.Delete(root,true); }
+        Console.WriteLine("RECOVERY_DISK_INSPECTION_PASS");
         Console.WriteLine("RECOVERY_JOURNAL_FORMAT_PASS");
         Console.WriteLine("RECOVERY_CLASSIFICATION_PASS");
     }
