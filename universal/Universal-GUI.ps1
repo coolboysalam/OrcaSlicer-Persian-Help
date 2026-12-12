@@ -121,7 +121,36 @@ function Invoke-Catalog([bool]$restore) {
         $result = & "$PSScriptRoot/Install-Universal.ps1" -InstallDir $d.InstallDir -RestorePrevious:$restore -AllowBeta
         $progress.Value = 100
         $log.AppendText(($result | Out-String))
+        $info = Get-CatalogState $d
+        $log.AppendText("Backup: $($info.BackupState) | $($info.BackupPath)`r`n")
+        Update-ActionButtons
     } catch { $progress.Value = 0; $log.AppendText("$($_.Exception.Message)`r`n") }
+}
+function Get-CatalogState($d) {
+    $target = Join-Path $d.InstallDir 'resources/i18n/en/OrcaSlicer.mo'
+    $backup = "$target.universal-$($d.Version).previous"
+    $state = 'unknown'
+    $backupState = 'missing'
+    try {
+        $manifest = Get-Content -LiteralPath (Join-Path $PSScriptRoot 'manifest.json') -Raw | ConvertFrom-Json
+        $entry = $manifest.versions.PSObject.Properties[$d.Version]
+        if (Test-Path -LiteralPath $target -PathType Leaf) {
+            $hash = (Get-FileHash -LiteralPath $target -Algorithm SHA256).Hash
+            if ($entry -and $entry.Value.status -in @('ready','beta-test') -and $hash -eq $entry.Value.sha256) { $state = 'installed' }
+            else { $state = 'different-catalog' }
+        } else { $state = 'missing-catalog' }
+        if (Test-Path -LiteralPath $backup -PathType Leaf) {
+            $backupState = 'unverified'
+            if (Test-Path -LiteralPath "$backup.sha256" -PathType Leaf) {
+                $expected = (Get-Content -LiteralPath "$backup.sha256" -Raw).Trim()
+                if ($expected -match '^[a-fA-F0-9]{64}$' -and (Get-FileHash -LiteralPath $backup -Algorithm SHA256).Hash -eq $expected) {
+                    $backupState = 'verified'
+                    if ($state -ne 'installed' -and $hash -eq $expected) { $state = 'previous-catalog' }
+                } else { $backupState = 'invalid' }
+            }
+        }
+    } catch { $state = 'unknown' }
+    [pscustomobject]@{State=$state;BackupState=$backupState;BackupPath=$backup}
 }
 function Update-ActionButtons {
     $selected = if ($list.SelectedIndex -ge 0) { $script:found[$list.SelectedIndex] } else { $null }
@@ -135,7 +164,16 @@ function Update-ActionButtons {
     } elseif ($selected.InstallationType -eq 'store') {
         if ($fa) { 'نسخه Microsoft Store پشتیبانی نمی‌شود' } else { 'Microsoft Store is not supported (read-only).' }
     } else {
-        "OrcaSlicer $($selected.Version) | $($selected.Status)"
+        $info = Get-CatalogState $selected
+        $buttons.restore.Enabled = ($desktop -and $info.BackupState -eq 'verified')
+        $buttons.install.Enabled = ($buttons.install.Enabled -and $info.State -ne 'installed')
+        if ($fa) {
+            $states = @{installed='نصب شده';'different-catalog'='کاتالوگ متفاوت';'previous-catalog'='کاتالوگ قبلی';'missing-catalog'='فایل ناموجود';unknown='نامشخص'}
+            $backups = @{verified='معتبر';missing='موجود نیست';unverified='تایید نشده';invalid='نامعتبر'}
+            "OrcaSlicer $($selected.Version) | $($states[$info.State]) | پشتیبان: $($backups[$info.BackupState])"
+        } else {
+            "OrcaSlicer $($selected.Version) | $($info.State) | Backup: $($info.BackupState)"
+        }
     }
 }
 $list.Add_SelectedIndexChanged({ Update-ActionButtons })
