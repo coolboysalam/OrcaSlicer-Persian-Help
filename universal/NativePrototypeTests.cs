@@ -5,6 +5,9 @@ using System.Security.Cryptography;
 
 internal static class NativePrototypeTests
 {
+    [System.Runtime.InteropServices.DllImport("kernel32.dll", CharSet=System.Runtime.InteropServices.CharSet.Unicode, SetLastError=true)]
+    [return: System.Runtime.InteropServices.MarshalAs(System.Runtime.InteropServices.UnmanagedType.Bool)]
+    static extern bool CreateHardLink(string link, string existing, IntPtr reserved);
     static void Check(bool value) { if (!value) throw new Exception("Assertion failed."); }
     static void Reject(Action action) {
         try { action(); } catch (InvalidDataException) { return; } catch (IOException) { return; }
@@ -18,6 +21,19 @@ internal static class NativePrototypeTests
             byte[] original = Encoding.ASCII.GetBytes("original");
             byte[] payload = Encoding.ASCII.GetBytes("translated");
             File.WriteAllBytes(target, original);
+            using (var reader = new VerifiedReadHandle(target)) {
+                Check(Encoding.ASCII.GetString(reader.ReadVerified(1024)) == "original");
+                Reject(() => reader.ReadVerified(2));
+                Reject(() => { using (var writer = new FileStream(target,FileMode.Open,FileAccess.Write,FileShare.ReadWrite)) {} });
+            }
+            string alias = Path.Combine(dir,"alias.mo");
+            if (!CreateHardLink(alias,target,IntPtr.Zero))
+                throw new System.ComponentModel.Win32Exception(System.Runtime.InteropServices.Marshal.GetLastWin32Error());
+            Reject(() => { using (var reader = new VerifiedReadHandle(target)) {} });
+            File.Delete(alias);
+            using (var reader = new VerifiedReadHandle(target))
+                Check(Encoding.ASCII.GetString(reader.ReadVerified(1024)) == "original");
+            Console.WriteLine("HANDLE_HARDLINK_TESTS_PASS");
             string hash;
             using (var sha = SHA256.Create()) hash = BitConverter.ToString(sha.ComputeHash(payload)).Replace("-", "");
             string json = "{\"schema\":1,\"policy\":{\"exactVersionOnly\":true,\"requireSha256\":true,\"allowUnknownVersion\":false},\"versions\":{\"2.5.3\":{\"status\":\"beta-test\",\"sizeBytes\":10,\"sha256\":\"" + hash + "\"}}}";
