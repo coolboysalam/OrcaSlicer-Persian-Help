@@ -42,7 +42,9 @@ internal sealed class DirectoryProtection : IDisposable
 
     private void Hold(string path)
     {
-        var handle = CreateFile(path, 0x80, 3, IntPtr.Zero, 3, 0x02200000, IntPtr.Zero);
+        // FILE_LIST_DIRECTORY | FILE_READ_ATTRIBUTES: metadata-only access
+        // may not participate in share-mode enforcement.
+        var handle = CreateFile(path, 0x81, 3, IntPtr.Zero, 3, 0x02200000, IntPtr.Zero);
         if (handle.IsInvalid)
         {
             int error = Marshal.GetLastWin32Error();
