@@ -274,11 +274,36 @@ internal static class NativePrototypeTests
             Check(changed);
             Check(File.ReadAllText(target) == "external-change");
             Check(File.ReadAllText(backup) == "original");
-            Check(Directory.GetFiles(dir,"*.stage").Length == 0);
+            Check(Directory.GetFiles(dir,"*.stage").Length == 1);
+            Check(File.Exists(target+".universal.journal"));
             Check(Directory.GetFiles(dir,"*.rollback").Length == 0);
             using (var released = new FileStream(target+".universal.lock",FileMode.Open,FileAccess.ReadWrite,FileShare.None)) {}
             File.WriteAllBytes(target,original);
+            // Explicit cleanup of isolated fixture only, not production recovery.
+            foreach (string residue in Directory.GetFiles(dir,"*.stage")) File.Delete(residue);
+            File.Delete(target+".universal.journal");
             Console.WriteLine("EXTERNAL_CATALOG_CHANGE_REJECTED");
+            foreach (string victim in new[]{"target","stage"})
+            {
+                string fixture = Path.Combine(dir,Guid.NewGuid().ToString("N"));
+                Directory.CreateDirectory(fixture);
+                string catalog = Path.Combine(fixture,"OrcaSlicer.mo");
+                File.WriteAllBytes(catalog,original);
+                bool swapped = false;
+                Reject(() => NativeCatalogTransaction.Execute(catalog,"2.5.3",verified,false, checkpoint => {
+                    if (checkpoint != "before-replace") return;
+                    string selected = victim == "target" ? catalog : Directory.GetFiles(fixture,"*.stage")[0];
+                    byte[] bytes = File.ReadAllBytes(selected);
+                    File.Move(selected,selected+".displaced");
+                    File.WriteAllBytes(selected,bytes);
+                    swapped = true;
+                }));
+                Check(swapped);
+                Check(File.ReadAllText(catalog) == "original");
+                Check(File.ReadAllText(catalog+".universal-2.5.3.previous") == "original");
+                if (victim == "target") Check(File.Exists(catalog+".universal.journal"));
+                Console.WriteLine("SAME_CONTENT_IDENTITY_SWAP_REJECTED " + victim);
+            }
             File.WriteAllText(backup,"damaged");
             Reject(() => NativeCatalogTransaction.Execute(target,"2.5.3",verified,false));
             Reject(() => NativeCatalogTransaction.Execute(target,"2.5.3",null,true));
