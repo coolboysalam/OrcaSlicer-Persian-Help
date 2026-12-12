@@ -26,6 +26,20 @@ internal static class NativePrototypeTests
         string dir = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(dir);
         try {
+            string held = Path.Combine(dir,"held");
+            string moved = Path.Combine(dir,"moved");
+            Directory.CreateDirectory(held);
+            using (var protection = new DirectoryProtection(held))
+            {
+                bool blocked = false;
+                try { Directory.Move(held,moved); }
+                catch (IOException) { blocked = true; }
+                catch (UnauthorizedAccessException) { blocked = true; }
+                Check(blocked && Directory.Exists(held));
+            }
+            Directory.Move(held,moved);
+            Directory.Delete(moved);
+            Console.WriteLine("DIRECTORY_HANDLE_RENAME_TEST_PASS");
             string target = Path.Combine(dir, "OrcaSlicer.mo");
             byte[] original = Encoding.ASCII.GetBytes("original");
             byte[] payload = Encoding.ASCII.GetBytes("translated");
