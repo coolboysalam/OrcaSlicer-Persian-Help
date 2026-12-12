@@ -15,6 +15,22 @@ internal static class NativePrototypeTests
     }
     static int Main() {
         TransactionRecovery.SelfTest();
+        byte[] helperFixture = Encoding.ASCII.GetBytes("helper fixture");
+        string helperPin;
+        using (var sha = SHA256.Create())
+            helperPin = BitConverter.ToString(sha.ComputeHash(helperFixture)).Replace("-", "");
+        HelperLaunchPolicy.VerifyBytes(helperFixture,helperPin);
+        HelperLaunchPolicy.VerifyBytes(helperFixture,helperPin.ToLowerInvariant());
+        Reject(() => HelperLaunchPolicy.VerifyBytes(Encoding.ASCII.GetBytes("modified fixture"),helperPin));
+        Reject(() => HelperLaunchPolicy.VerifyBytes(helperFixture,new string('0',64)));
+        Reject(() => HelperLaunchPolicy.VerifyBytes(helperFixture,""));
+        Reject(() => HelperLaunchPolicy.VerifyBytes(helperFixture,"invalid"));
+        Reject(() => HelperLaunchPolicy.VerifyBytes(null,helperPin));
+        Reject(() => HelperLaunchPolicy.VerifyBytes(new byte[0],helperPin));
+        Reject(() => HelperLaunchPolicy.VerifyBytes(new byte[32*1024*1024+1],helperPin));
+        Reject(() => HelperLaunchPolicy.Screen());
+        Check(Path.GetFileName(HelperLaunchPolicy.ExpectedPath()) == "PrivilegedHelper.exe");
+        Console.WriteLine("HELPER_BINARY_TRUST_TESTS_PASS");
         Check(PrivilegedHelper.ValidOperation(new[] {"install","desktop-default"}));
         Check(PrivilegedHelper.ValidOperation(new[] {"restore","desktop-default"}));
         Check(!PrivilegedHelper.ValidOperation(null));
