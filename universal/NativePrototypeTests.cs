@@ -26,6 +26,19 @@ internal static class NativePrototypeTests
         string dir = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(dir);
         try {
+            string aclFixture = Path.Combine(dir,"acl-fixture");
+            Directory.CreateDirectory(aclFixture);
+            var everyone = new System.Security.Principal.SecurityIdentifier(System.Security.Principal.WellKnownSidType.WorldSid,null);
+            var acl = Directory.GetAccessControl(aclFixture);
+            acl.AddAccessRule(new System.Security.AccessControl.FileSystemAccessRule(everyone,
+                System.Security.AccessControl.FileSystemRights.WriteData,
+                System.Security.AccessControl.AccessControlType.Allow));
+            Directory.SetAccessControl(aclFixture,acl);
+            bool aclRejected = false;
+            try { ProtectedAclValidator.ScreenExistingObject(aclFixture); }
+            catch (UnauthorizedAccessException) { aclRejected = true; }
+            Check(aclRejected);
+            Console.WriteLine("UNTRUSTED_ACL_FIXTURE_REJECTED");
             string held = Path.Combine(dir,"held");
             string moved = Path.Combine(dir,"moved");
             Directory.CreateDirectory(held);
