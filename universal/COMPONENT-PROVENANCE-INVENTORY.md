@@ -64,3 +64,18 @@ Reasons:
 ## Safe next action
 
 Complete archive extraction and component-level provenance review first. Only then choose a license for components the maintainer is entitled to license, add notices, and decide whether the entire distributable project satisfies SignPath's requirements. Do not create a repository-wide LICENSE or submit a SignPath application based on this preliminary inventory.
+
+
+## Upstream localization guidance reviewed (official sources)
+
+The current OrcaSlicer localization guide describes the supported contribution path as obtaining the upstream POT/PO template, editing translations in PoEdit, and contributing the language PO file to the corresponding upstream localization directory. It emphasizes context-aware localization and checking translated UI text in the application. Official guide: https://github.com/OrcaSlicer/OrcaSlicer/wiki/localization_guide
+
+The upstream contribution guide states that OrcaSlicer is AGPL-3.0 and requires attribution/source links and license compatibility when porting code from other projects. Official guide: https://github.com/OrcaSlicer/OrcaSlicer/wiki/how_to_contribute
+
+This is useful evidence for the translation workflow, but it does not by itself determine the copyright status of independently written Persian explanatory expansions, external tooltip packages, or installer/helper code. Keep those categories separate in the provenance inventory.
+
+## Archive extraction status
+
+The two ZIP packages are tracked as binary Git blobs. The connected GitHub file inspection interface returns text files but does not expose the binary archive bytes for extraction in this workflow. Therefore no claim is made here about the archives' internal members, notices, bundled executables, or licenses.
+
+Required to finish this portion: obtain the exact two ZIP files as conversation attachments or provide their extracted directory listings plus contents of all license/notice files. Until then, the ZIP member inventory remains OPEN.
