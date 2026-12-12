@@ -24,7 +24,7 @@ if ($RestorePrevious) {
     if ($expected -notmatch '^[a-fA-F0-9]{64}$') { throw 'Invalid backup checksum.' }
 } else {
     $entry = $manifest.versions.PSObject.Properties[$d.Version]
-    if (-not $entry -or ($entry.Value.status -ne 'ready' -and -not ($AllowBeta -and $d.Version -eq '2.5.3' -and $entry.Value.status -eq 'beta-test'))) { throw 'No audited package for this exact version.' }
+    if (-not $entry -or ($entry.Value.status -ne 'ready' -and -not ($AllowBeta -and $d.Version -in @('2.4.2','2.5.0','2.5.1','2.5.2','2.5.3') -and $entry.Value.status -eq 'beta-test'))) { throw 'No audited package for this exact version.' }
     $expected = [string]$entry.Value.sha256
     if ($expected -notmatch '^[a-fA-F0-9]{64}$') { throw 'Invalid package hash.' }
     $source = Join-Path $PSScriptRoot ("payloads/" + $d.Version + "/OrcaSlicer.mo")
