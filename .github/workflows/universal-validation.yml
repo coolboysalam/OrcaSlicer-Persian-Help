@@ -83,7 +83,7 @@ jobs:
           $exe = Join-Path $env:RUNNER_TEMP NativePrototypeTests.exe
           & $csc /nologo /target:exe /main:NativePrototypeTests /reference:System.Web.Extensions.dll "/out:$exe" @sources
           if ($LASTEXITCODE) { throw 'Native prototype compilation failed' }
-          & $exe
+          & $exe $root
           if ($LASTEXITCODE) { throw 'Native prototype tests failed' }
       - name: Compile and test standalone disabled helper
         shell: pwsh
@@ -113,6 +113,8 @@ jobs:
         run: |
           & powershell.exe -NoProfile -ExecutionPolicy Bypass -STA -File universal/Diagnostic-GUI.ps1 -SelfTest
           if ($LASTEXITCODE) { throw 'Diagnostic GUI test failed' }
+          & powershell.exe -NoProfile -ExecutionPolicy Bypass -STA -File universal/Diagnostic-GUI.ps1 -SelfTest -Beta6Prototype
+          if ($LASTEXITCODE) { throw 'Beta 6 GUI gate test failed' }
           & "${env:ProgramFiles(x86)}/Inno Setup 6/ISCC.exe" universal/Diagnostic.iss
           if ($LASTEXITCODE) { throw 'Diagnostic installer compilation failed' }
       - uses: actions/upload-artifact@v4
