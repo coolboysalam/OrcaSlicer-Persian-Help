@@ -12,6 +12,36 @@ internal static class PrivilegedHelper
             args[1] == "desktop-default";
     }
 
+    // Read-only preflight; never authorizes a subsequent path-based write.
+    internal static void Preflight(string[] args)
+    {
+        if (!ValidOperation(args)) throw new ArgumentException("Invalid command.");
+        var installation = SecureInstallationResolver.Resolve();
+        using (var catalog = new VerifiedReadHandle(installation.Catalog))
+            catalog.ReadVerified(32 * 1024 * 1024);
+        if (args[0] == "install")
+            TrustedManifestResolver.Resolve(installation.Version);
+        else
+        {
+            string backup = installation.Catalog + ".universal-" + installation.Version + ".previous";
+            string checksum = backup + ".sha256";
+            foreach (string path in new[] {backup, checksum})
+            {
+                ProtectedPathValidator.ValidateExistingPath(path);
+                ProtectedAclValidator.ScreenExistingObject(path);
+            }
+            using (var b = new VerifiedReadHandle(backup))
+            using (var h = new VerifiedReadHandle(checksum))
+            using (var sha = System.Security.Cryptography.SHA256.Create())
+            {
+                string actual = BitConverter.ToString(sha.ComputeHash(b.ReadVerified(32 * 1024 * 1024))).Replace("-", "");
+                string expected = System.Text.Encoding.ASCII.GetString(h.ReadVerified(128)).Trim();
+                if (!String.Equals(actual, expected, StringComparison.OrdinalIgnoreCase))
+                    throw new InvalidDataException("Backup integrity failure.");
+            }
+        }
+    }
+
     private static int Main(string[] args)
     {
         if (!ValidOperation(args)) return InvalidCommand;
