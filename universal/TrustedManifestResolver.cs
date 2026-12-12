@@ -45,6 +45,11 @@ internal static class TrustedManifestResolver
         string root = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86), "OrcaPersianHelpUniversal");
         string manifest = Path.Combine(root, "manifest.json");
         string payload = Path.Combine(root, "payloads", version, "OrcaSlicer.mo");
+        // Hold both directory chains during the protected read. The embedded
+        // pin remains mandatory; no environment or command-line override.
+        using (var manifestDirectories = new DirectoryProtection(root))
+        using (var payloadDirectories = new DirectoryProtection(Path.GetDirectoryName(payload)))
+        {
         foreach (string path in new[] {manifest, payload})
         {
             ProtectedPathValidator.ValidateExistingPath(path);
@@ -62,5 +67,6 @@ internal static class TrustedManifestResolver
         using (var ms = new MemoryStream(m.ReadVerified(262144), false))
         using (var ps = new MemoryStream(p.ReadVerified(32 * 1024 * 1024), false))
             return VerifyPinned(ms, ps, version, ProductionManifestSha256);
+        }
     }
 }
