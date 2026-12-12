@@ -63,7 +63,8 @@ function Get-Text($en,$faText) {
 function Show-Installations {
     $lines = @()
     $manifestPath = Join-Path $PSScriptRoot 'manifest.json'
-    if ($SelfTest) { return }
+    if ($SelfTest -and -not $script:fixtureManifest) { return }
+    if ($SelfTest) { $manifestPath = $script:fixtureManifest }
     try {
         $manifest = Get-Content -LiteralPath $manifestPath -Raw | ConvertFrom-Json
         foreach ($d in $script:items) {
@@ -127,6 +128,35 @@ if (-not $SelfTest) {
 if ($SelfTest) {
     $lang.SelectedIndex = 1
     if ($scan.Text -ne 'شناسایی' -or -not $output.ReadOnly) { throw 'Diagnostic GUI test failed' }
+    $fixture = Join-Path ([IO.Path]::GetTempPath()) ([Guid]::NewGuid().ToString())
+    try {
+        $dir = Join-Path $fixture 'resources/i18n/en'
+        [void](New-Item -ItemType Directory -Path $dir -Force)
+        $target = Join-Path $dir 'OrcaSlicer.mo'
+        [IO.File]::WriteAllText($target,'test catalog')
+        $hash = (Get-FileHash -LiteralPath $target).Hash
+        $script:fixtureManifest = Join-Path $fixture 'manifest.json'
+        @{versions=@{'2.5.3'=@{sha256=$hash;catalogRelease='Universal V4';translatedHelpKeys=782}}} | ConvertTo-Json -Depth 6 | Set-Content -LiteralPath $script:fixtureManifest
+        $script:items = @([pscustomobject]@{Version='2.5.3';ProductVersion='2.5.3';InstallationType='desktop';Status='beta-test';InstallDir=$fixture})
+        $lang.SelectedIndex = 0
+        Show-Installations
+        if ($output.Text -notmatch 'Catalog release: Universal V4' -or $output.Text -notmatch 'Backup: Missing' -or $output.Text -notmatch '782') { throw 'Catalog fixture failed' }
+        $backup = "$target.universal-2.5.3.previous"
+        Copy-Item -LiteralPath $target -Destination $backup
+        Show-Installations
+        if ($output.Text -notmatch 'Backup: Incomplete / invalid') { throw 'Incomplete backup fixture failed' }
+        Set-Content -LiteralPath "$backup.sha256" -Value $hash
+        Show-Installations
+        if ($output.Text -notmatch 'Backup: Verified') { throw 'Verified backup fixture failed' }
+        [IO.File]::WriteAllText($backup,'corrupted')
+        [IO.File]::WriteAllText($target,'different')
+        Show-Installations
+        if ($output.Text -notmatch 'Backup: Incomplete / invalid' -or $output.Text -notmatch 'Unknown / different catalog') { throw 'Corrupt fixture failed' }
+        $lang.SelectedIndex = 1
+        Show-Installations
+        if ($output.Text -notmatch 'نسخه کاتالوگ' -or $output.Text -notmatch 'ناقص یا نامعتبر') { throw 'Persian fixture failed' }
+        Write-Output 'DIAGNOSTIC_CATALOG_REGRESSION_PASS'
+    } finally { Remove-Item -LiteralPath $fixture -Recurse -Force -ErrorAction SilentlyContinue }
     $form.Dispose()
     Write-Output 'DIAGNOSTIC_GUI_PASS'
     return
