@@ -13,7 +13,7 @@ internal static class PrivilegedHelper
     }
 
     // Read-only preflight; never authorizes a subsequent path-based write.
-    internal static void Preflight(string[] args)
+    internal static byte[] Preflight(string[] args)
     {
         if (!ValidOperation(args)) throw new ArgumentException("Invalid command.");
         var installation = SecureInstallationResolver.Resolve();
@@ -23,7 +23,7 @@ internal static class PrivilegedHelper
             using (var catalog = new VerifiedReadHandle(installation.Catalog))
                 catalog.ReadVerified(32 * 1024 * 1024);
             if (args[0] == "install")
-                TrustedManifestResolver.Resolve(installation.Version);
+                return TrustedManifestResolver.Resolve(installation.Version);
             else
             {
                 string backup = installation.Catalog + ".universal-" + installation.Version + ".previous";
@@ -37,10 +37,12 @@ internal static class PrivilegedHelper
                 using (var h = new VerifiedReadHandle(checksum))
                 using (var sha = System.Security.Cryptography.SHA256.Create())
                 {
-                    string actual = BitConverter.ToString(sha.ComputeHash(b.ReadVerified(32 * 1024 * 1024))).Replace("-", "");
+                    byte[] previous = b.ReadVerified(32 * 1024 * 1024);
+                    string actual = BitConverter.ToString(sha.ComputeHash(previous)).Replace("-", "");
                     string expected = System.Text.Encoding.ASCII.GetString(h.ReadVerified(128)).Trim();
                     if (!String.Equals(actual, expected, StringComparison.OrdinalIgnoreCase))
                         throw new InvalidDataException("Backup integrity failure.");
+                    return previous;
                 }
             }
         }
