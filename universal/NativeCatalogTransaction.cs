@@ -37,10 +37,26 @@ internal static class NativeCatalogTransaction
             f.Flush(true);
         }
     }
+    private static void RequireOrcaClosed()
+    {
+        foreach (string name in new[] {"orca-slicer","OrcaSlicer"})
+        {
+            var processes = System.Diagnostics.Process.GetProcessesByName(name);
+            try
+            {
+                if (processes.Length != 0) throw new IOException("Close OrcaSlicer before continuing.");
+            }
+            finally { foreach (var process in processes) process.Dispose(); }
+        }
+    }
+
     internal static void Execute(string target, string version, byte[] verifiedPayload, bool restore, Action<string> fault = null)
     {
         if (Array.IndexOf(new[] {"2.4.2","2.5.0","2.5.1","2.5.2","2.5.3"}, version) < 0)
             throw new InvalidDataException("Unsupported version.");
+        RequireOrcaClosed();
+        using (var directories = new DirectoryProtection(Path.GetDirectoryName(Path.GetFullPath(target))))
+        {
         string backup = target + ".universal-" + version + ".previous";
         string checksum = backup + ".sha256";
         using (var gate = new FileStream(target + ".universal.lock", FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None))
@@ -74,6 +90,9 @@ internal static class NativeCatalogTransaction
                 WriteNew(stage, next);
                 if (Hash(Read(stage)) != Hash(next)) throw new IOException("Staging verification failed.");
                 if (fault != null) fault("before-replace");
+                RequireOrcaClosed();
+                if (Hash(Read(target)) != Hash(original))
+                    throw new IOException("Catalog changed during transaction.");
                 File.Replace(stage, target, rollback);
                 if (fault != null) fault("after-replace");
                 if (Hash(Read(target)) != Hash(next)) throw new IOException("Replacement verification failed.");
@@ -89,6 +108,7 @@ internal static class NativeCatalogTransaction
                 if (File.Exists(stage)) File.Delete(stage);
             }
             if (File.Exists(rollback)) File.Delete(rollback);
+        }
         }
     }
 }
