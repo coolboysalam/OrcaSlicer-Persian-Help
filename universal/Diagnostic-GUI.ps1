@@ -2,6 +2,24 @@
 Add-Type -AssemblyName System.Windows.Forms
 Add-Type -AssemblyName System.Drawing
 $ErrorActionPreference = 'Stop'
+function Write-DiagnosticLog([string]$Message) {
+    if ($SelfTest) { return }
+    try {
+        $dir = Join-Path $env:LOCALAPPDATA 'OrcaPersianHelpDiagnosticLogs'
+        [void](New-Item -ItemType Directory -Path $dir -Force)
+        $file = Join-Path $dir 'diagnostic.log'
+        if ((Test-Path -LiteralPath $file) -and (Get-Item -LiteralPath $file).Length -gt 1MB) {
+            Move-Item -LiteralPath $file -Destination "$file.1" -Force
+        }
+        Add-Content -LiteralPath $file -Encoding UTF8 -Value ("{0:o} {1}" -f (Get-Date),($Message -replace '[\r\n]+',' '))
+    } catch {}
+}
+Write-DiagnosticLog 'Diagnostic startup'
+trap {
+    Write-DiagnosticLog $_.Exception.Message
+    [void][Windows.Forms.MessageBox]::Show($_.Exception.Message,'Diagnostic startup error')
+    exit 1
+}
 $form = New-Object Windows.Forms.Form
 $form.Text = 'OrcaSlicer Persian Help V4 Beta 5 Diagnostic'
 $form.ClientSize = New-Object Drawing.Size(850,450)
@@ -85,11 +103,11 @@ function Show-Installations {
         }
         if (-not $lines.Count) { $lines += (Get-Text 'No installation detected' 'نسخه‌ای شناسایی نشد') }
         $output.Text = $lines -join [Environment]::NewLine
-    } catch { $output.Text = $_.Exception.Message }
+    } catch { Write-DiagnosticLog $_.Exception.Message; $output.Text = $_.Exception.Message }
 }
 function Scan-Installations {
     try { $script:items = @(& "$PSScriptRoot/Detect-OrcaSlicer.ps1"); Show-Installations }
-    catch { $output.Text = $_.Exception.Message }
+    catch { Write-DiagnosticLog $_.Exception.Message; $output.Text = $_.Exception.Message }
 }
 $lang.Add_SelectedIndexChanged({
     Set-Language
@@ -114,5 +132,7 @@ if ($SelfTest) {
     return
 }
 Scan-Installations
+Write-DiagnosticLog "GUI ready; detected $($script:items.Count) installations"
 [void]$form.ShowDialog()
+Write-DiagnosticLog "GUI closed"
 $form.Dispose()
