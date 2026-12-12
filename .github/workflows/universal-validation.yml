@@ -122,11 +122,26 @@ jobs:
         run: |
           & "${env:ProgramFiles(x86)}/Inno Setup 6/ISCC.exe" universal/Beta6Prototype.iss
           if ($LASTEXITCODE) { throw 'Beta 6 prototype compilation failed' }
+      - name: Verify installer outputs
+        shell: pwsh
+        run: |
+          $expected = @(
+            "dist/OrcaSlicer-Persian-Help-V4-beta6-prototype.exe",
+            "universal/dist/OrcaSlicer-Persian-Help-V4-beta6-prototype.exe"
+          )
+          $found = $expected | Where-Object { Test-Path $_ }
+          if (-not $found) {
+            Get-ChildItem -Path . -Filter "*.exe" -Recurse | Select-Object -ExpandProperty FullName
+            throw "Beta 6 prototype installer not found in expected output locations."
+          }
+          "Installer located at: $found"
       - uses: actions/upload-artifact@v4
         with:
-          name: universal-audit-preview
+          name: universal-beta6-prototype
           path: |
+            dist/*.exe
             universal/dist/*.exe
+            universal/manifest-preview.json
             universal/manifest-preview.json
             universal/*audit*.json
             universal/payloads/
