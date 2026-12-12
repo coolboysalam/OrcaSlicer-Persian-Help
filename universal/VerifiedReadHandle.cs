@@ -35,6 +35,8 @@ internal sealed class VerifiedReadHandle : IDisposable
         catch { handle.Dispose(); throw; }
     }
 
+    internal string Identity { get { return identity; } }
+
     internal byte[] ReadVerified(int limit)
     {
         if (limit <= 0 || limit > 32 * 1024 * 1024)
