@@ -117,7 +117,11 @@ internal static class TransactionRecovery
             Classify(a,b,null,b,a) != State.Ambiguous ||
             Classify(a,b,b,b,a) != State.Ambiguous ||
             Classify(a,a,a,null,null) != State.Ambiguous ||
-            Classify(a,b,b,null,c) != State.Ambiguous)
+            Classify(a,b,b,null,c) != State.Ambiguous ||
+            Classify(a,b,b,null,null) != State.Ambiguous ||
+            Classify(a,b,a,c,null) != State.Ambiguous ||
+            Classify(a,b,a,null,a) != State.Ambiguous ||
+            Classify(a,b,a,"invalid",null) != State.Ambiguous)
             throw new InvalidOperationException("Recovery classification regression.");
         string token = new string('d',32);
         byte[] journal = EncodeJournal("2.5.3",token,a,b);
