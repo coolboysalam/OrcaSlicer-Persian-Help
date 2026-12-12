@@ -35,3 +35,14 @@ function Get-HelperLaunchFailure {
     }
     return Get-HelperResult -ExitCode -1 -Language $Language
 }
+
+# Fail-closed GUI bridge. No elevation or executable launch until release approval.
+function Invoke-HelperOperation {
+    param([Parameter(Mandatory)][ValidateSet('install','restore')][string]$Operation,
+          [ValidateSet('en','fa')][string]$Language = 'en')
+    $arguments = @(Get-HelperArguments -Operation $Operation)
+    if ($arguments.Count -ne 2 -or $arguments[1] -ne 'desktop-default') {
+        return Get-HelperResult -ExitCode 2 -Language $Language
+    }
+    return Get-HelperResult -ExitCode 50 -Language $Language
+}
