@@ -8,6 +8,9 @@ internal static class NativePrototypeTests
     [System.Runtime.InteropServices.DllImport("kernel32.dll", CharSet=System.Runtime.InteropServices.CharSet.Unicode, SetLastError=true)]
     [return: System.Runtime.InteropServices.MarshalAs(System.Runtime.InteropServices.UnmanagedType.Bool)]
     static extern bool CreateHardLink(string link, string existing, IntPtr reserved);
+    [System.Runtime.InteropServices.DllImport("kernel32.dll", EntryPoint="CreateSymbolicLinkW", CharSet=System.Runtime.InteropServices.CharSet.Unicode, SetLastError=true)]
+    [return: System.Runtime.InteropServices.MarshalAs(System.Runtime.InteropServices.UnmanagedType.U1)]
+    static extern bool CreateSymbolicLink(string link, string existing, uint flags);
     static void Check(bool value) { if (!value) throw new Exception("Assertion failed."); }
     static void Reject(Action action) {
         try { action(); } catch (InvalidDataException) { return; } catch (IOException) { return; }
@@ -135,6 +138,28 @@ internal static class NativePrototypeTests
                 Check(Encoding.ASCII.GetString(reader.ReadVerified(1024)) == "original");
                 Reject(() => reader.ReadVerified(2));
                 Reject(() => { using (var writer = new FileStream(target,FileMode.Open,FileAccess.Write,FileShare.ReadWrite)) {} });
+            }
+            string renamed = Path.Combine(dir,"renamed.mo");
+            using (var reader = new VerifiedReadHandle(target)) {
+                Reject(() => File.Move(target,renamed));
+                Reject(() => File.Delete(target));
+                Check(Encoding.ASCII.GetString(reader.ReadVerified(1024)) == "original");
+            }
+            File.Move(target,renamed);
+            File.Move(renamed,target);
+            Console.WriteLine("FILE_HANDLE_RENAME_DELETE_TEST_PASS");
+            string symbolic = Path.Combine(dir,"symbolic.mo");
+            if (CreateSymbolicLink(symbolic,target,0) || CreateSymbolicLink(symbolic,target,2)) {
+                try {
+                    Reject(() => { using (var reader = new VerifiedReadHandle(symbolic)) {} });
+                    Check(Encoding.ASCII.GetString(File.ReadAllBytes(target)) == "original");
+                    Console.WriteLine("FINAL_SYMLINK_REJECTION_PASS");
+                } finally { File.Delete(symbolic); }
+            } else {
+                int error = System.Runtime.InteropServices.Marshal.GetLastWin32Error();
+                if (error != 1314 && error != 87 && error != 5)
+                    throw new System.ComponentModel.Win32Exception(error);
+                Console.WriteLine("FINAL_SYMLINK_TEST_SKIPPED: " + error);
             }
             string alias = Path.Combine(dir,"alias.mo");
             if (!CreateHardLink(alias,target,IntPtr.Zero))
