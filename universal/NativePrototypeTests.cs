@@ -113,6 +113,21 @@ internal static class NativePrototypeTests
                 Check(Directory.GetFiles(dir,"*.rollback").Length == 0);
                 Console.WriteLine("FAULT_ROLLBACK_PASS " + point);
             }
+            bool changed = false;
+            Reject(() => NativeCatalogTransaction.Execute(target,"2.5.3",verified,false, checkpoint => {
+                if (checkpoint == "before-replace") {
+                    File.WriteAllText(target,"external-change");
+                    changed = true;
+                }
+            }));
+            Check(changed);
+            Check(File.ReadAllText(target) == "external-change");
+            Check(File.ReadAllText(backup) == "original");
+            Check(Directory.GetFiles(dir,"*.stage").Length == 0);
+            Check(Directory.GetFiles(dir,"*.rollback").Length == 0);
+            using (var released = new FileStream(target+".universal.lock",FileMode.Open,FileAccess.ReadWrite,FileShare.None)) {}
+            File.WriteAllBytes(target,original);
+            Console.WriteLine("EXTERNAL_CATALOG_CHANGE_REJECTED");
             File.WriteAllText(backup,"damaged");
             Reject(() => NativeCatalogTransaction.Execute(target,"2.5.3",verified,false));
             Reject(() => NativeCatalogTransaction.Execute(target,"2.5.3",null,true));
