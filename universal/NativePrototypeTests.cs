@@ -137,6 +137,15 @@ internal static class NativePrototypeTests
             string alteredHash;
             using (var sha = SHA256.Create()) alteredHash = BitConverter.ToString(sha.ComputeHash(altered)).Replace("-", "");
             Reject(() => trusted(readyJson.Replace(hash,alteredHash),altered,pin));
+            string betaPin;
+            using (var sha = SHA256.Create()) betaPin = BitConverter.ToString(sha.ComputeHash(Encoding.UTF8.GetBytes(json))).Replace("-","");
+            Reject(() => trusted(json,payload,betaPin));
+            Reject(() => trusted(readyJson,payload,pin.Substring(1)));
+            bool missingVersionRejected = false;
+            try { TrustedManifestResolver.VerifyPinned(new MemoryStream(manifestBytes),new MemoryStream(payload),"2.5.2",pin); }
+            catch (System.Collections.Generic.KeyNotFoundException) { missingVersionRejected = true; }
+            catch (InvalidDataException) { missingVersionRejected = true; }
+            Check(missingVersionRejected);
             Console.WriteLine("TRUSTED_MANIFEST_TESTS_PASS");
             byte[] verified = verify(payload,true);
             Reject(() => verify(payload,false));
