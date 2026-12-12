@@ -59,6 +59,11 @@ jobs:
       - name: Test synthetic install lifecycle
         shell: pwsh
         run: ./universal/Test-InstallLifecycle.ps1
+      - name: Compile native UAC launcher
+        shell: pwsh
+        run: |
+          & "$env:WINDIR/Microsoft.NET/Framework/v4.0.30319/csc.exe" /nologo /target:winexe /platform:x86 /reference:System.Windows.Forms.dll /out:universal/Launch-Universal.exe universal/Launch-Universal.cs
+          if ($LASTEXITCODE) { throw 'Launcher compilation failed' }
       - name: Build Windows preview installer
         shell: pwsh
         run: |
