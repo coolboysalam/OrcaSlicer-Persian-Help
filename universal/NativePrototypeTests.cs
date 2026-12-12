@@ -91,6 +91,27 @@ internal static class NativePrototypeTests
             byte[] verified = verify(payload,true);
             Reject(() => verify(payload,false));
             Reject(() => verify(Encoding.ASCII.GetBytes("corrupted!"),true));
+            // Use a harmless renamed copy of the Windows command interpreter
+            // to exercise the actual process-name guard in the isolated fixture.
+            string fake = Path.Combine(dir,"orca-slicer.exe");
+            File.Copy(Path.Combine(Environment.SystemDirectory,"cmd.exe"),fake);
+            using (var process = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo {
+                FileName = fake, Arguments = "/d /k", UseShellExecute = false,
+                RedirectStandardInput = true, CreateNoWindow = true
+            }))
+            {
+                try {
+                    Check(!process.HasExited);
+                    Reject(() => NativeCatalogTransaction.Execute(target,"2.5.3",verified,false));
+                    Check(File.ReadAllText(target) == "original");
+                    Check(!File.Exists(target+".universal-2.5.3.previous"));
+                }
+                finally {
+                    if (!process.HasExited) { process.Kill(); process.WaitForExit(); }
+                }
+            }
+            File.Delete(fake);
+            Console.WriteLine("ORCA_PROCESS_GUARD_PASS");
             NativeCatalogTransaction.Execute(target,"2.5.3",verified,false);
             Check(File.ReadAllText(target) == "translated");
             NativeCatalogTransaction.Execute(target,"2.5.3",verified,false);
