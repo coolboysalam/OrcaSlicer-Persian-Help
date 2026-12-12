@@ -22,6 +22,17 @@ jobs:
             [System.Management.Automation.Language.Parser]::ParseFile($_.FullName,[ref]$tokens,[ref]$errors) | Out-Null
             if ($errors.Count) { throw ($errors | Out-String) }
           }
+      - name: Validate release signing preflight
+        shell: pwsh
+        run: |
+          $tokens = $null
+          $errors = $null
+          [System.Management.Automation.Language.Parser]::ParseFile("$env:GITHUB_WORKSPACE/universal/Prepare-ReleaseSigning.ps1",[ref]$tokens,[ref]$errors) | Out-Null
+          if ($errors.Count) { throw ($errors | Out-String) }
+          $source = Get-Content universal/Prepare-ReleaseSigning.ps1 -Raw
+          if ($source -match '(Export-PfxCertificate|ExportParameters\(\$true\)|ConvertTo-SecureString.*PlainText)') {
+            throw 'Release signing script must never export private key material.'
+          }
       - name: Extract legacy catalogs
         run: python universal/prepare_legacy.py
       - name: Compare upstream catalogs
