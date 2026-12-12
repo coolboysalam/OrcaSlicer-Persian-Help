@@ -162,6 +162,20 @@ jobs:
             throw "Beta 6 prototype installer not found in expected output locations."
           }
           "Installer located at: $found"
+      - name: Inventory preview installer executables
+        shell: pwsh
+        run: |
+          $inventoryRoot = Join-Path $env:RUNNER_TEMP preview-inventory
+          New-Item -ItemType Directory -Path $inventoryRoot -Force | Out-Null
+          foreach ($dir in @('dist','universal/dist')) {
+            if (Test-Path $dir) {
+              $dest = Join-Path $inventoryRoot ($dir -replace '/','-')
+              New-Item -ItemType Directory -Path $dest -Force | Out-Null
+              Get-ChildItem -LiteralPath $dir -Filter '*.exe' -File | Copy-Item -Destination $dest
+            }
+          }
+          python universal/release_inventory.py $inventoryRoot universal/release-inventory.json
+          if ($LASTEXITCODE) { throw 'Preview inventory failed' }
       - uses: actions/upload-artifact@v4
         with:
           name: universal-beta6-prototype
@@ -169,7 +183,7 @@ jobs:
             dist/*.exe
             universal/dist/*.exe
             universal/manifest-preview.json
-            universal/manifest-preview.json
+            universal/release-inventory.json
             universal/*audit*.json
             universal/payloads/
             universal/gui-candidate/
