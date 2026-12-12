@@ -3,9 +3,9 @@ Add-Type -AssemblyName System.Windows.Forms
 Add-Type -AssemblyName System.Drawing
 $ErrorActionPreference = 'Stop'
 function Write-DiagnosticLog([string]$Message) {
-    if ($SelfTest) { return }
+    if ($SelfTest -and -not $script:testLogDir) { return }
     try {
-        $dir = Join-Path $env:LOCALAPPDATA 'OrcaPersianHelpDiagnosticLogs'
+        $dir = if ($SelfTest) { $script:testLogDir } else { Join-Path $env:LOCALAPPDATA 'OrcaPersianHelpDiagnosticLogs' }
         [void](New-Item -ItemType Directory -Path $dir -Force)
         $file = Join-Path $dir 'diagnostic.log'
         if ((Test-Path -LiteralPath $file) -and (Get-Item -LiteralPath $file).Length -gt 1MB) {
@@ -110,20 +110,27 @@ function Scan-Installations {
     try { $script:items = @(& "$PSScriptRoot/Detect-OrcaSlicer.ps1"); Show-Installations }
     catch { Write-DiagnosticLog $_.Exception.Message; $output.Text = $_.Exception.Message }
 }
+function Save-Language([string]$value) {
+    if ($value -notin @('en','fa')) { throw 'Invalid language' }
+    [void](New-Item -Path $script:settings -Force)
+    Set-ItemProperty -Path $script:settings -Name Language -Value $value
+}
+function Read-Language {
+    $saved = Get-ItemProperty -Path $script:settings -Name Language -ErrorAction SilentlyContinue
+    if ($saved.Language -eq 'fa') { return 'fa' }; return 'en'
+}
 $lang.Add_SelectedIndexChanged({
     Set-Language
     if (-not $SelfTest) {
         try {
-            [void](New-Item -Path $script:settings -Force)
-            Set-ItemProperty -Path $script:settings -Name Language -Value $(if ($lang.SelectedIndex -eq 1) {'fa'} else {'en'})
+            Save-Language $(if ($lang.SelectedIndex -eq 1) {'fa'} else {'en'})
         } catch {}
         Show-Installations
     }
 })
 $scan.Add_Click({ Scan-Installations })
 if (-not $SelfTest) {
-    $saved = Get-ItemProperty -Path $script:settings -Name Language -ErrorAction SilentlyContinue
-    if ($saved.Language -eq 'fa') { $lang.SelectedIndex = 1 } else { $lang.SelectedIndex = 0 }
+    if ((Read-Language) -eq 'fa') { $lang.SelectedIndex = 1 } else { $lang.SelectedIndex = 0 }
 } else { $lang.SelectedIndex = 0 }
 if ($SelfTest) {
     $lang.SelectedIndex = 1
@@ -156,6 +163,22 @@ if ($SelfTest) {
         Show-Installations
         if ($output.Text -notmatch 'نسخه کاتالوگ' -or $output.Text -notmatch 'ناقص یا نامعتبر') { throw 'Persian fixture failed' }
         Write-Output 'DIAGNOSTIC_CATALOG_REGRESSION_PASS'
+        $script:testLogDir = Join-Path $fixture 'logs'
+        Write-DiagnosticLog "آزمایش گزارش"
+        $logFile = Join-Path $script:testLogDir 'diagnostic.log'
+        if ((Get-Content -LiteralPath $logFile -Raw -Encoding UTF8) -notmatch 'آزمایش گزارش') { throw 'UTF8 logging failed' }
+        [IO.File]::WriteAllBytes($logFile,(New-Object byte[] (1MB+1)))
+        Write-DiagnosticLog 'rotation test'
+        if (-not (Test-Path -LiteralPath "$logFile.1") -or (Get-Content -LiteralPath $logFile -Raw) -notmatch 'rotation test') { throw 'Log rotation failed' }
+        $script:settings = 'HKCU:\Software\OrcaPersianHelpDiagnosticTest-' + [Guid]::NewGuid().ToString()
+        try {
+            if ((Read-Language) -ne 'en') { throw 'Default language failed' }
+            Save-Language 'fa'
+            if ((Read-Language) -ne 'fa') { throw 'Persian persistence failed' }
+            Save-Language 'en'
+            if ((Read-Language) -ne 'en') { throw 'English persistence failed' }
+        } finally { Remove-Item -LiteralPath $script:settings -Force -ErrorAction SilentlyContinue }
+        Write-Output 'DIAGNOSTIC_SETTINGS_LOGGING_PASS'
     } finally { Remove-Item -LiteralPath $fixture -Recurse -Force -ErrorAction SilentlyContinue }
     $form.Dispose()
     Write-Output 'DIAGNOSTIC_GUI_PASS'
