@@ -10,11 +10,14 @@ from audit_catalog import keys
 import hashlib
 ROOT = Path(__file__).resolve().parent
 def main():
-    report = json.loads((ROOT/'source-audit.json').read_text(encoding='utf-8'))
+    import sys
+    version = sys.argv[1] if len(sys.argv) > 1 else '2.5.3'
+    assert version in {'2.4.2','2.5.0','2.5.1','2.5.2','2.5.3'}
+    report = json.loads((ROOT/('source-audit.json' if version == '2.5.3' else f'source-audit-{version}.json')).read_text(encoding='utf-8'))
     allowed = set(report['groups']['tooltip_and_pot'])
     # Shared title/help keys must remain English.
     allowed -= {'Enable clumping detection','Enable filament ramming'}
-    source = (ROOT/'PrintConfig-2.5.3.cpp').read_text(encoding='utf-8-sig')
+    source = (ROOT/f'PrintConfig-{version}.cpp').read_text(encoding='utf-8-sig')
     labels = set()
     for m in re.finditer(r'->(?:label|full_label|category)\s*=\s*(?:L|_L|N_)\(\s*((?:"(?:\\.|[^"\\])*"\s*)+)', source):
         try:
@@ -34,7 +37,7 @@ def main():
     shared = allowed & labels
     allowed -= shared
     print('GUI_SHARED_LABELS',json.dumps(sorted(shared),ensure_ascii=True))
-    with (ROOT/'payloads/2.5.3/OrcaSlicer.mo').open('rb') as f:
+    with (ROOT/'payloads'/version/'OrcaSlicer.mo').open('rb') as f:
         catalog = gettext.GNUTranslations(f)._catalog
     entries = {'':catalog['']}
     excluded = []
@@ -45,18 +48,18 @@ def main():
             entries[k] = v
         else:
             excluded.append(str(k))
-    dest = ROOT/'gui-candidate'/'2.5.3'/'OrcaSlicer.mo'
+    dest = ROOT/'gui-candidate'/version/'OrcaSlicer.mo'
     dest.parent.mkdir(parents=True,exist_ok=True)
     dest.write_bytes(encode_mo(entries))
     with dest.open('rb') as f:
         assert gettext.GNUTranslations(f)._catalog == entries
-    validation = audit(entries, keys(ROOT/'2.5.3.pot'))
+    validation = audit(entries, keys(ROOT/f'{version}.pot'))
     print('GUI_CANDIDATE_VALIDATION',json.dumps(dict(records=validation['persian_records'],mismatches=len(validation['placeholder_mismatches']),absent=len(validation['absent_from_upstream']))))
     assert not validation['placeholder_mismatches'], "GUI candidate placeholder mismatch"
     assert not validation['absent_from_upstream'], "GUI candidate contains absent upstream keys"
     assert not ((set(entries) - {''}) & labels), "GUI candidate contains shared labels"
     result = dict(sha256=hashlib.sha256(dest.read_bytes()).hexdigest(),sizeBytes=dest.stat().st_size,validation=validation,reviewed_help_candidates=sorted(restored),shared_labels=sorted(shared),allowed=sorted(allowed),included=len(entries)-1,excluded=sorted(excluded),status='candidate-not-approved')
-    (ROOT/'gui-candidate-audit.json').write_text(json.dumps(result,ensure_ascii=False,indent=2),encoding='utf-8')
+    (ROOT/('gui-candidate-audit.json' if version == '2.5.3' else f'gui-candidate-audit-{version}.json')).write_text(json.dumps(result,ensure_ascii=False,indent=2),encoding='utf-8')
     print('GUI_CANDIDATE',len(entries)-1,'excluded',len(excluded))
 if __name__ == '__main__':
     main()
