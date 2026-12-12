@@ -1,18 +1,38 @@
 using System;
 using System.IO;
+using System.Runtime.InteropServices;
+using System.ComponentModel;
+using Microsoft.Win32.SafeHandles;
 
 internal sealed class VerifiedReadHandle : IDisposable
 {
     private readonly FileStream stream;
     private readonly string identity;
 
-    // Read-only prototype. Parent directory races, ACL authorization,
-    // reparse traversal and replacement operations require separate controls.
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    private static extern SafeFileHandle CreateFileW(string path, uint access, uint share,
+        IntPtr security, uint disposition, uint flags, IntPtr template);
+
+    // Read-only prototype. Do not follow a final-component reparse point.
+    // Parent traversal, ACL authorization and replacement remain separate controls.
     internal VerifiedReadHandle(string path)
     {
-        stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
-        try { identity = HardLinkValidator.RequireSingleLink(stream.SafeFileHandle); }
-        catch { stream.Dispose(); throw; }
+        SafeFileHandle handle = CreateFileW(path, 0x80000000u, 1u, IntPtr.Zero,
+            3u, 0x00200000u, IntPtr.Zero);
+        if (handle.IsInvalid)
+        {
+            int error = Marshal.GetLastWin32Error();
+            handle.Dispose();
+            if (error == 2) throw new FileNotFoundException("File not found.", path);
+            if (error == 3) throw new DirectoryNotFoundException("Parent directory not found.");
+            throw new Win32Exception(error);
+        }
+        try
+        {
+            identity = HardLinkValidator.RequireSingleLink(handle);
+            stream = new FileStream(handle, FileAccess.Read);
+        }
+        catch { handle.Dispose(); throw; }
     }
 
     internal byte[] ReadVerified(int limit)
