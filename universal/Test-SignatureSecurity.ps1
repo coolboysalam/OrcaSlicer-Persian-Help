@@ -4,6 +4,9 @@ New-Item -ItemType Directory -Path $tmp | Out-Null
 $rsa = [Security.Cryptography.RSA]::Create(3072)
 try {
     $req = [Security.Cryptography.X509Certificates.CertificateRequest]::new('CN=Ephemeral CI test',$rsa,[Security.Cryptography.HashAlgorithmName]::SHA256,[Security.Cryptography.RSASignaturePadding]::Pkcs1)
+    $usages = [Security.Cryptography.OidCollection]::new()
+    [void]$usages.Add([Security.Cryptography.Oid]::new('1.3.6.1.5.5.7.3.3'))
+    $req.CertificateExtensions.Add([Security.Cryptography.X509Certificates.X509EnhancedKeyUsageExtension]::new($usages,$true))
     $cert = $req.CreateSelfSigned([DateTimeOffset]::UtcNow.AddMinutes(-5),[DateTimeOffset]::UtcNow.AddHours(1))
     [IO.File]::WriteAllBytes("$tmp/test.cer",$cert.RawData)
     $pin = (Get-FileHash "$tmp/test.cer" -Algorithm SHA256).Hash
