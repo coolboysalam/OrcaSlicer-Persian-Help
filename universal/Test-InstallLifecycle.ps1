@@ -71,4 +71,26 @@ param([string]$InstallDir)
     Assert-Rejected { & "$engine/Install-Universal.ps1" -InstallDir $app -RestorePrevious }
     Assert-Hash $target $original
     Write-Output 'Synthetic install and restore tests passed.'
+    foreach ($v in @('2.4.2','2.5.0','2.5.1','2.5.2','2.5.3')) {
+        $case = Join-Path $tmp "case-$v"
+        $caseEngine = Join-Path $case 'engine'
+        $caseApp = Join-Path $case 'app'
+        $casePayloadDir = Join-Path $caseEngine "payloads/$v"
+        $caseTargetDir = Join-Path $caseApp 'resources/i18n/en'
+        New-Item -ItemType Directory -Path $casePayloadDir,$caseTargetDir -Force | Out-Null
+        Copy-Item "$PSScriptRoot/Install-Universal.ps1" $caseEngine
+        Copy-Item "$PSScriptRoot/manifest-preview.json" "$caseEngine/manifest.json"
+        Copy-Item "$PSScriptRoot/payloads/$v/OrcaSlicer.mo" $casePayloadDir
+        ('param([string]$InstallDir)' + "`n" + '[pscustomobject]@{InstallDir=$InstallDir;Version=' + "'$v'" + ';InstallationType="desktop"}') | Set-Content "$caseEngine/Detect-OrcaSlicer.ps1"
+        $caseTarget = Join-Path $caseTargetDir 'OrcaSlicer.mo'
+        [IO.File]::WriteAllText($caseTarget,"original-$v")
+        $before = (Get-FileHash $caseTarget).Hash
+        $expected = (Get-FileHash (Join-Path $casePayloadDir 'OrcaSlicer.mo')).Hash
+        Assert-Rejected { & "$caseEngine/Install-Universal.ps1" -InstallDir $caseApp }
+        & "$caseEngine/Install-Universal.ps1" -InstallDir $caseApp -AllowBeta
+        Assert-Hash $caseTarget $expected
+        & "$caseEngine/Install-Universal.ps1" -InstallDir $caseApp -RestorePrevious
+        Assert-Hash $caseTarget $before
+        Write-Output "EXACT_VERSION_LIFECYCLE_PASS $v"
+    }
 } finally { if (Test-Path $tmp) { Remove-Item $tmp -Recurse -Force } }
