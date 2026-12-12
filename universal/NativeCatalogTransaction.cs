@@ -51,6 +51,8 @@ internal static class NativeCatalogTransaction
         using (var gate = new FileStream(target + ".universal.lock", FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None))
         {
             HardLinkValidator.RequireSingleLink(gate.SafeFileHandle);
+            string journal = target + ".universal.journal";
+            if (File.Exists(journal)) throw new IOException("Unresolved transaction journal.");
             byte[] original = Read(target);
             bool hasBackup = File.Exists(backup), hasChecksum = File.Exists(checksum);
             if (hasBackup != hasChecksum) throw new IOException("Incomplete backup pair.");
@@ -68,9 +70,11 @@ internal static class NativeCatalogTransaction
             byte[] next = restore ? previous : verifiedPayload;
             if (next == null || next.Length == 0 || next.Length > Limit)
                 throw new InvalidDataException("Invalid payload.");
+            if (Hash(original) == Hash(next)) return;
             string token = Guid.NewGuid().ToString("N");
             string stage = target + "." + token + ".stage";
             string rollback = target + "." + token + ".rollback";
+            WriteNew(journal, TransactionRecovery.EncodeJournal(version, token, Hash(original), Hash(next)));
             try
             {
                 if (!hasBackup)
@@ -93,6 +97,12 @@ internal static class NativeCatalogTransaction
             catch
             {
                 if (File.Exists(rollback)) File.Replace(rollback, target, null);
+                // Keep journal if the original cannot be verified.
+                if (Hash(Read(target)) == Hash(original) && !File.Exists(rollback))
+                {
+                    if (File.Exists(stage)) File.Delete(stage);
+                    File.Delete(journal);
+                }
                 throw;
             }
             finally
@@ -100,6 +110,7 @@ internal static class NativeCatalogTransaction
                 if (File.Exists(stage)) File.Delete(stage);
             }
             if (File.Exists(rollback)) File.Delete(rollback);
+            File.Delete(journal);
         }
         }
     }
