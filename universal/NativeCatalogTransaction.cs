@@ -1,0 +1,90 @@
+using System;
+using System.IO;
+using System.Security.Cryptography;
+using System.Text;
+
+internal static class NativeCatalogTransaction
+{
+    // Prototype for isolated test fixtures only. Do not invoke elevated until
+    // handle-based path, ACL, hard-link and trusted manifest checks are complete.
+    private const int Limit = 32 * 1024 * 1024;
+    private static string Hash(byte[] bytes)
+    {
+        using (var sha = SHA256.Create())
+            return BitConverter.ToString(sha.ComputeHash(bytes)).Replace("-", "");
+    }
+    private static byte[] Read(string path)
+    {
+        using (var f = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read))
+        {
+            if (f.Length <= 0 || f.Length > Limit) throw new IOException("Invalid catalog size.");
+            byte[] data = new byte[(int)f.Length];
+            int offset = 0;
+            while (offset < data.Length)
+            {
+                int n = f.Read(data, offset, data.Length - offset);
+                if (n == 0) throw new EndOfStreamException();
+                offset += n;
+            }
+            return data;
+        }
+    }
+    private static void WriteNew(string path, byte[] bytes)
+    {
+        using (var f = new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+        {
+            f.Write(bytes, 0, bytes.Length);
+            f.Flush(true);
+        }
+    }
+    internal static void Execute(string target, string version, byte[] verifiedPayload, bool restore)
+    {
+        if (Array.IndexOf(new[] {"2.4.2","2.5.0","2.5.1","2.5.2","2.5.3"}, version) < 0)
+            throw new InvalidDataException("Unsupported version.");
+        string backup = target + ".universal-" + version + ".previous";
+        string checksum = backup + ".sha256";
+        using (var gate = new FileStream(target + ".universal.lock", FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None))
+        {
+            byte[] original = Read(target);
+            bool hasBackup = File.Exists(backup), hasChecksum = File.Exists(checksum);
+            if (hasBackup != hasChecksum) throw new IOException("Incomplete backup pair.");
+            byte[] previous = null;
+            if (hasBackup)
+            {
+                previous = Read(backup);
+                if (new FileInfo(checksum).Length > 128 ||
+                    !String.Equals(File.ReadAllText(checksum).Trim(), Hash(previous), StringComparison.OrdinalIgnoreCase))
+                    throw new IOException("Backup integrity failure.");
+            }
+            if (restore && previous == null) throw new IOException("Backup missing.");
+            byte[] next = restore ? previous : verifiedPayload;
+            if (next == null || next.Length == 0 || next.Length > Limit)
+                throw new InvalidDataException("Invalid payload.");
+            string token = Guid.NewGuid().ToString("N");
+            string stage = target + "." + token + ".stage";
+            string rollback = target + "." + token + ".rollback";
+            try
+            {
+                if (!hasBackup)
+                {
+                    WriteNew(backup, original);
+                    WriteNew(checksum, Encoding.ASCII.GetBytes(Hash(original)));
+                }
+                WriteNew(stage, next);
+                if (Hash(Read(stage)) != Hash(next)) throw new IOException("Staging verification failed.");
+                File.Replace(stage, target, rollback);
+                if (Hash(Read(target)) != Hash(next)) throw new IOException("Replacement verification failed.");
+            }
+            catch
+            {
+                if (File.Exists(rollback)) File.Replace(rollback, target, null);
+                throw;
+            }
+            finally
+            {
+                if (File.Exists(stage)) File.Delete(stage);
+            }
+            if (File.Exists(rollback)) File.Delete(rollback);
+        }
+    }
+}
