@@ -51,6 +51,7 @@ internal static class NativeCatalogTransaction
         using (var gate = new FileStream(target + ".universal.lock", FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None))
         {
             HardLinkValidator.RequireSingleLink(gate.SafeFileHandle);
+            directories.Revalidate();
             string journal = target + ".universal.journal";
             if (File.Exists(journal)) throw new IOException("Unresolved transaction journal.");
             byte[] original = Read(target);
@@ -74,6 +75,7 @@ internal static class NativeCatalogTransaction
             string token = Guid.NewGuid().ToString("N");
             string stage = target + "." + token + ".stage";
             string rollback = target + "." + token + ".rollback";
+            directories.Revalidate();
             WriteNew(journal, TransactionRecovery.EncodeJournal(version, token, Hash(original), Hash(next)));
             try
             {
@@ -89,14 +91,19 @@ internal static class NativeCatalogTransaction
                 RequireOrcaClosed();
                 if (Hash(Read(target)) != Hash(original))
                     throw new IOException("Catalog changed during transaction.");
+                directories.Revalidate();
                 File.Replace(stage, target, rollback);
+                directories.Revalidate();
                 if (fault != null) fault("after-replace");
                 if (Hash(Read(target)) != Hash(next)) throw new IOException("Replacement verification failed.");
                 if (fault != null) fault("after-verification");
             }
             catch
             {
+                // If namespace validation fails, preserve evidence and do not roll back by path.
+                directories.Revalidate();
                 if (File.Exists(rollback)) File.Replace(rollback, target, null);
+                directories.Revalidate();
                 // Keep journal if the original cannot be verified.
                 if (Hash(Read(target)) == Hash(original) && !File.Exists(rollback))
                 {
@@ -105,10 +112,8 @@ internal static class NativeCatalogTransaction
                 }
                 throw;
             }
-            finally
-            {
-                if (File.Exists(stage)) File.Delete(stage);
-            }
+            directories.Revalidate();
+            if (File.Exists(stage)) throw new IOException("Unexpected staging residue; preserving journal.");
             if (File.Exists(rollback)) File.Delete(rollback);
             File.Delete(journal);
         }
