@@ -77,8 +77,15 @@ internal static class TransactionRecovery
                 string[] fields;
                 try
                 {
+                    byte[] journalBytes;
                     using (var journal = new VerifiedReadHandle(journalPath))
-                        fields = DecodeJournal(journal.ReadVerified(256));
+                        journalBytes = journal.ReadVerified(512);
+                    string[] authenticated = AuthenticatedTransactionRecord.DecodeFields(journalBytes);
+                    if (authenticated[1] != "JOURNAL" ||
+                        !LocalAuthenticatedRecordStore.Verify(null,journalBytes,"JOURNAL",authenticated[3],
+                            authenticated[4],authenticated[5],authenticated[6]))
+                        return State.Ambiguous;
+                    fields = new[]{"OPH1",authenticated[3],authenticated[4],authenticated[5],authenticated[6],""};
                 }
                 catch (FileNotFoundException)
                 {
@@ -86,10 +93,12 @@ internal static class TransactionRecovery
                     {
                         byte[] completedMarker;
                         using (var marker = new VerifiedReadHandle(markerPath))
-                            completedMarker = marker.ReadVerified(256);
-                        string[] markerFields = CommitMarker.Decode(completedMarker);
-                        return markerFields[1] == version &&
-                            CommitMarker.Classify(completedMarker, version, markerFields[2], targetHash) == CommitMarker.State.Committed
+                            completedMarker = marker.ReadVerified(512);
+                        string[] markerFields = AuthenticatedTransactionRecord.DecodeFields(completedMarker);
+                        return markerFields[1] == "COMMIT" && markerFields[3] == version &&
+                            LocalAuthenticatedRecordStore.Verify(null,completedMarker,"COMMIT",markerFields[3],
+                                markerFields[4],markerFields[5],markerFields[6]) &&
+                            Equal(markerFields[6],targetHash)
                             ? State.Committed : State.Ambiguous;
                     }
                     catch (FileNotFoundException) { return State.NotStarted; }
@@ -100,9 +109,14 @@ internal static class TransactionRecovery
                 {
                     byte[] markerBytes;
                     using (var marker = new VerifiedReadHandle(markerPath))
-                        markerBytes = marker.ReadVerified(256);
-                    CommitMarker.State markerState = CommitMarker.Classify(markerBytes, fields[1], fields[2], targetHash);
-                    return markerState == CommitMarker.State.Committed ? State.Committed : State.Ambiguous;
+                        markerBytes = marker.ReadVerified(512);
+                    string[] markerFields = AuthenticatedTransactionRecord.DecodeFields(markerBytes);
+                    bool validMarker = markerFields[1] == "COMMIT" &&
+                        markerFields[3] == fields[1] && markerFields[4] == fields[2] &&
+                        Equal(markerFields[5],fields[3]) && Equal(markerFields[6],targetHash) &&
+                        LocalAuthenticatedRecordStore.Verify(null,markerBytes,"COMMIT",markerFields[3],
+                            markerFields[4],markerFields[5],markerFields[6]);
+                    return validMarker ? State.Committed : State.Ambiguous;
                 }
                 return Classify(fields[3], fields[4], targetHash,
                     InspectHash(prefix + ".stage",true), InspectHash(prefix + ".rollback",true));
