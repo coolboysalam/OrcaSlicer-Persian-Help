@@ -302,6 +302,12 @@ internal sealed class HandleRelativeNamespace : IDisposable
             SafeFileHandle handle;
             int status = NtOpenFile(out handle, desiredAccess, ref attributes, ref ioStatus,
                 shareAccess, FileNonDirectory | OpenReparsePoint | SynchronousIoNonAlert);
+            if (status == unchecked((int)0xC0000034))
+                throw new FileNotFoundException("Relative file leaf was not found.", leaf);
+            if (status == unchecked((int)0xC000003A))
+                throw new DirectoryNotFoundException("Relative parent directory was not found.");
+            if (status == unchecked((int)0xC0000022))
+                throw new UnauthorizedAccessException("Access denied while opening a relative file.");
             if (status < 0)
                 throw new IOException("Handle-relative file open failed with NTSTATUS 0x" +
                     status.ToString("X8") + " (I/O status 0x" +
