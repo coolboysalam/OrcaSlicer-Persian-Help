@@ -168,7 +168,11 @@ internal static class NativePrototypeTests
             Check(!LocalAuthenticatedRecordStore.Verify(keyFixture,localRecord,"COMMIT","2.5.3",new string('e',32),new string('1',64),new string('2',64)));
             string otherFixture=Path.Combine(Path.GetTempPath(),Guid.NewGuid().ToString("N"));
             Directory.CreateDirectory(otherFixture);
-            try { Check(!LocalAuthenticatedRecordStore.Verify(otherFixture,localRecord,"JOURNAL","2.5.3",new string('e',32),new string('1',64),new string('2',64))); }
+            try
+            {
+                Check(!LocalAuthenticatedRecordStore.Verify(otherFixture,localRecord,"JOURNAL","2.5.3",new string('e',32),new string('1',64),new string('2',64)));
+                Check(!File.Exists(Path.Combine(otherFixture,"transaction-key.dpapi")));
+            }
             finally { Directory.Delete(otherFixture,true); }
             Array.Clear(firstSecret,0,firstSecret.Length);
             Array.Clear(secondSecret,0,secondSecret.Length);
@@ -176,6 +180,8 @@ internal static class NativePrototypeTests
             byte[] damaged=File.ReadAllBytes(keyFile);
             damaged[damaged.Length/2] ^= 0x5a;
             File.WriteAllBytes(keyFile,damaged);
+            Check(!LocalAuthenticatedRecordStore.Verify(keyFixture,localRecord,"JOURNAL","2.5.3",new string('e',32),new string('1',64),new string('2',64)));
+            Check(System.Linq.Enumerable.SequenceEqual(File.ReadAllBytes(keyFile),damaged));
             bool rejected=false;
             try { using (LocalTransactionKey ignored=LocalTransactionKeyStore.LoadOrCreate(keyFixture)) { } }
             catch (CryptographicException) { rejected=true; }
