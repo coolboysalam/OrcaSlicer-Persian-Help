@@ -48,8 +48,8 @@ internal static class HandleRelativeCatalogTransaction
             if (ReadOptional(ns, targetLeaf + ".universal.journal", 1024) != null)
                 throw new IOException("An unresolved transaction journal already exists.");
 
-            byte[] original = ns.ReadFile(targetLeaf, MaximumCatalogBytes);
-            string originalIdentity = ns.GetIdentity(targetLeaf);
+            string originalIdentity;
+            byte[] original = ns.ReadFile(targetLeaf, MaximumCatalogBytes, out originalIdentity);
             string originalHash = Hash(original);
             string nextHash = Hash(verifiedPayload);
             if (String.Equals(originalHash, nextHash, StringComparison.OrdinalIgnoreCase)) return;
@@ -97,13 +97,15 @@ internal static class HandleRelativeCatalogTransaction
 
             ns.CreateNewFile(stageLeaf, verifiedPayload);
             Fault(fault, "after-stage-flush");
-            byte[] staged = ns.ReadFile(stageLeaf, MaximumCatalogBytes);
-            string stageIdentity = ns.GetIdentity(stageLeaf);
+            string stageIdentity;
+            byte[] staged = ns.ReadFile(stageLeaf, MaximumCatalogBytes, out stageIdentity);
             if (!String.Equals(Hash(staged), nextHash, StringComparison.OrdinalIgnoreCase))
                 throw new IOException("Staging hash verification failed.");
 
-            if (!String.Equals(ns.GetIdentity(targetLeaf), originalIdentity, StringComparison.Ordinal) ||
-                !String.Equals(Hash(ns.ReadFile(targetLeaf, MaximumCatalogBytes)), originalHash, StringComparison.OrdinalIgnoreCase))
+            string currentTargetIdentity;
+            byte[] currentTarget = ns.ReadFile(targetLeaf, MaximumCatalogBytes, out currentTargetIdentity);
+            if (!String.Equals(currentTargetIdentity, originalIdentity, StringComparison.Ordinal) ||
+                !String.Equals(Hash(currentTarget), originalHash, StringComparison.OrdinalIgnoreCase))
                 throw new IOException("Original catalog changed before namespace mutation.");
             Fault(fault, "before-original-rename");
 
@@ -113,15 +115,17 @@ internal static class HandleRelativeCatalogTransaction
             ns.RenameNoReplace(stageLeaf, targetLeaf, stageIdentity);
             Fault(fault, "after-stage-to-target");
 
-            byte[] installed = ns.ReadFile(targetLeaf, MaximumCatalogBytes);
+            string installedIdentity;
+            byte[] installed = ns.ReadFile(targetLeaf, MaximumCatalogBytes, out installedIdentity);
             string installedHash = Hash(installed);
             if (!String.Equals(installedHash, nextHash, StringComparison.OrdinalIgnoreCase))
                 throw new IOException("Installed catalog hash verification failed.");
             Fault(fault, "after-target-verification");
 
-            string rollbackIdentity = ns.GetIdentity(rollbackLeaf);
+            string rollbackIdentity;
+            byte[] rollbackBytes = ns.ReadFile(rollbackLeaf, MaximumCatalogBytes, out rollbackIdentity);
             if (!String.Equals(rollbackIdentity, originalIdentity, StringComparison.Ordinal) ||
-                !String.Equals(Hash(ns.ReadFile(rollbackLeaf, MaximumCatalogBytes)), originalHash, StringComparison.OrdinalIgnoreCase))
+                !String.Equals(Hash(rollbackBytes), originalHash, StringComparison.OrdinalIgnoreCase))
                 throw new IOException("Rollback file identity or content mismatch.");
 
             byte[] commit = recordFactory("COMMIT", version, token, originalHash, installedHash);
