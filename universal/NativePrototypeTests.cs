@@ -99,6 +99,13 @@ internal static class NativePrototypeTests
         return 0;
     }
     static int Main(string[] args) {
+        if (args.Length == 3 && args[0] == "--authenticated-crash-fixture")
+        {
+            string target = args[1], point = args[2];
+            NativeCatalogTransaction.Execute(target,"2.5.3",Encoding.ASCII.GetBytes("translated"),false,
+                checkpoint => { if (checkpoint == point) System.Diagnostics.Process.GetCurrentProcess().Kill(); });
+            return 3;
+        }
         if (args.Length == 4 && args[0] == "--hold-transaction-lock") return HoldTransactionLock(args[1],args[2],args[3]);
         if (args.Length == 2 && args[0] == "--cross-user-prepare") return CrossUserPrepare(args[1]);
         if (args.Length == 2 && args[0] == "--same-user-probe") return SameUserProbe(args[1]);
@@ -167,6 +174,39 @@ internal static class NativePrototypeTests
                 NativeCatalogTransaction.Execute(target,"2.5.3",Encoding.ASCII.GetBytes("translated"),false);
                 Check(File.ReadAllText(target) == "translated");
                 Console.WriteLine("CROSS_PROCESS_TRANSACTION_LOCK_EXCLUSION_PASS");
+            }
+            finally { Directory.Delete(fixture,true); }
+        }
+        foreach (string point in new[]{"after-backup","before-replace","after-replace","after-verification",
+            "after-commit-marker","before-final-cleanup","after-rollback-cleanup"})
+        {
+            string fixture = Path.Combine(Path.GetTempPath(),Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(fixture);
+            try
+            {
+                string catalog = Path.Combine(fixture,"OrcaSlicer.mo");
+                File.WriteAllText(catalog,"original",Encoding.ASCII);
+                using (var child = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo {
+                    FileName = System.Reflection.Assembly.GetExecutingAssembly().Location,
+                    Arguments = "--authenticated-crash-fixture \"" + catalog + "\" " + point,
+                    WorkingDirectory = fixture, UseShellExecute = false, CreateNoWindow = true
+                }))
+                {
+                    if (!child.WaitForExit(30000)) { child.Kill(); child.WaitForExit(); throw new IOException("Authenticated crash fixture timed out."); }
+                    Check(child.ExitCode != 0 && child.ExitCode != 3);
+                }
+                bool committed = point == "after-commit-marker" || point == "before-final-cleanup" || point == "after-rollback-cleanup";
+                TransactionRecovery.State recovered = TransactionRecovery.RecoverAuthenticatedPrototype(catalog,"2.5.3");
+                Check(committed ? recovered == TransactionRecovery.State.Committed :
+                    (recovered == TransactionRecovery.State.Prepared || recovered == TransactionRecovery.State.RolledBackOrUnchanged ||
+                     recovered == TransactionRecovery.State.Replaced));
+                Check(File.ReadAllText(catalog) == (committed ? "translated" : "original"));
+                Check(!File.Exists(catalog+".universal.journal"));
+                Check(Directory.GetFiles(fixture,"*.stage").Length == 0);
+                Check(Directory.GetFiles(fixture,"*.rollback").Length == 0);
+                Check(TransactionRecovery.RecoverAuthenticatedPrototype(catalog,"2.5.3") ==
+                    (committed ? TransactionRecovery.State.NotStarted : TransactionRecovery.State.NotStarted));
+                Console.WriteLine("AUTHENTICATED_PROCESS_CRASH_RECOVERY_PASS " + point);
             }
             finally { Directory.Delete(fixture,true); }
         }
