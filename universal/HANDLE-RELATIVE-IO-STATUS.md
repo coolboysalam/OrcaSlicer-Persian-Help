@@ -61,9 +61,13 @@ The Win32 absolute-path form also succeeded, but it does not provide the same di
 - `PrivilegedHelper.Main` intentionally returns `NotReady (50)`. Keep Install and Restore disabled.
 - A successful isolated rename test is not proof of complete installer security, crash consistency, or production readiness.
 
+## Windows client validation plan
+
+Added [WINDOWS-CLIENT-ACCEPTANCE.md](WINDOWS-CLIENT-ACCEPTANCE.md), a controlled manual test plan for Windows 10 22H2 and a supported Windows 11 client build. It explicitly keeps the helper fail-closed and prohibits real catalog replacement during validation.
+
 ## Next mandatory work
 
-1. Verify DPAPI profile behavior when the future elevated helper is launched through the approved same-user UAC flow; the cross-user cryptographic isolation test now passes.
+1. Execute [WINDOWS-CLIENT-ACCEPTANCE.md](WINDOWS-CLIENT-ACCEPTANCE.md) on disposable Windows 10/11 VMs, including same-user UAC profile continuity and hard process-termination recovery.
 2. Complete Windows client compatibility testing (Windows 10 and 11 disposable VMs) for the Native API calls, DPAPI profile loading, and filesystem behavior.
 3. Integrate the authenticated adapter with the actual installer only after ACL, ownership, manifest-pin, and client-Windows compatibility reviews.
 4. Add hard process-termination and VM power-loss tests after every namespace mutation; preserve evidence on ambiguous states.
