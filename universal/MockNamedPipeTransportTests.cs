@@ -63,7 +63,7 @@ internal sealed class MockNamedPipeServer
             });
 
             if (!String.Equals(clientSid, _expectedSid, StringComparison.Ordinal))
-                throw new UnauthorizedAccessException("Mock pipe rejected a different client SID.");
+                throw new UnauthorizedAccessException("Mock pipe rejected client SID. Expected=" + _expectedSid + "; observed=" + (clientSid ?? "<null>"));
 
             string json = ReadFrame(server);
             HelperProtocolRequest request = HelperProtocolContract.ParseRequest(json);
