@@ -96,10 +96,18 @@ Added [WINDOWS-CLIENT-ACCEPTANCE.md](WINDOWS-CLIENT-ACCEPTANCE.md), a controlled
 - Added commit `9f53893b`. Windows CI run: https://github.com/coolboysalam/OrcaSlicer-Persian-Help/actions/runs/49098043155 (queued at time of update).
 - This validates the mock DACL construction, not a second-user connection denial or native remote-client rejection. Those are still required before describing the transport as hardened.
 
+## Native remote-client rejection policy probe
+
+- Local user reported the mock transport run passed all 11 checks after commit `9f53893b`. This is a local result; the user-facing test summary now correctly reports 11 rather than 4.
+- Added [NativeRemotePipePolicyTests.cs](NativeRemotePipePolicyTests.cs) and [Test-NativeRemotePipePolicy.ps1](Test-NativeRemotePipePolicy.ps1). This isolated native probe creates a local duplex named pipe with the Win32 `PIPE_REJECT_REMOTE_CLIENTS` mode flag and a protected DACL, then verifies a local PING/PONG exchange.
+- Added the probe to Windows Server 2022/2025 CI. Runs: https://github.com/coolboysalam/OrcaSlicer-Persian-Help/actions/runs/49098217576 and https://github.com/coolboysalam/OrcaSlicer-Persian-Help/actions/runs/49098207769 (in progress at time of update).
+- A successful local handshake proves the native creation call accepts local clients with the remote-rejection flag set. It does NOT constitute an end-to-end remote-host denial test. Remote rejection is enforced by the Win32 flag at pipe creation; a separate networked test environment would be needed to exercise a remote client attempt.
+- The existing .NET mock server still does not use this native creation path. Production transport remains unimplemented and disconnected.
+
 ## Next mandatory work
 
 1. Execute [WINDOWS-CLIENT-ACCEPTANCE.md](WINDOWS-CLIENT-ACCEPTANCE.md) on disposable Windows 10/11 VMs, including same-user UAC profile continuity and hard process-termination recovery. CI on Windows Server 2022/2025 is not a substitute for this client-OS validation.
 2. Complete Windows client compatibility testing (Windows 10 and 11 disposable VMs) for the Native API calls, DPAPI profile loading, and filesystem behavior.
-3. Complete remote-client rejection, alternate-user denial, named-pipe DACL review, nonce replay handling across server restarts, and response validation for the mock transport. Then independently review the authenticated GUI/helper IPC transport described in [GUI-HELPER-PROTOCOL.md](GUI-HELPER-PROTOCOL.md). Keep the production helper disconnected.
+3. Complete an actual alternate-user connection-denial test and a separately controlled remote-host rejection test for the native pipe creation path. Review nonce replay persistence across server restarts and response validation. Then independently review the authenticated GUI/helper IPC transport described in [GUI-HELPER-PROTOCOL.md](GUI-HELPER-PROTOCOL.md). Keep the production helper disconnected.
 4. Add hard process-termination and VM power-loss tests after every namespace mutation; preserve evidence on ambiguous states.
 5. Complete signing, trusted-manifest pinning, and the production release gate.
