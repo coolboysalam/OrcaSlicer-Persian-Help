@@ -12,7 +12,7 @@ Status: BLOCKED — prototype only. Do not enable privileged install or restore.
 
 ## Mandatory blockers before enabling Install/Restore
 
-1. Establish a production signing identity and controlled private-key custody. Never put a private key in the repository or CI logs.
+1. Confirm the scope and compatibility of the repository's declared root AGPL-3.0 license for every distributed component; complete component-level rights review. Establish a production signing identity and controlled private-key custody. Never put a private key in the repository or CI logs.
 2. Sign the release manifest and helper; pin the approved public certificate/key and helper digest in a controlled release build.
 3. Replace preview elevation with a non-elevated GUI and a narrowly scoped, authenticated helper invocation. Elevate only the helper, not PowerShell or the GUI.
 4. Bind authorization to the exact operation, supported OrcaSlicer version, canonical installation path, catalog identity, and verified payload/backup. Reject arbitrary paths and caller-supplied hashes.
