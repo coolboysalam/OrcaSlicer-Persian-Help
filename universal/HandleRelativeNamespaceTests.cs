@@ -224,6 +224,48 @@ internal static class HandleRelativeNamespaceTests
                 null, HashText(original), true, true, true) ==
                 HandleRelativeTransactionState.State.CommittedCleanupPending,
                 "Committed cleanup-pending state was not classified.");
+
+            string cleanupRoot = Path.Combine(root, "crash-after-rollback-cleanup");
+            Directory.CreateDirectory(cleanupRoot);
+            File.WriteAllText(Path.Combine(cleanupRoot, target), original);
+            injected = false;
+            try
+            {
+                HandleRelativeCatalogTransaction.Execute(cleanupRoot, target, "2.5.3",
+                    System.Text.Encoding.UTF8.GetBytes(next), TestRecord,
+                    point => { if (point == "after-rollback-cleanup") throw new IOException("simulated crash"); });
+            }
+            catch (IOException) { injected = true; }
+            Check(injected && File.ReadAllText(Path.Combine(cleanupRoot, target)) == next &&
+                FilesWithSuffix(cleanupRoot, ".rollback").Length == 0 &&
+                FilesWithSuffix(cleanupRoot, ".commit").Length == 1 &&
+                File.Exists(Path.Combine(cleanupRoot, target + ".universal.journal")),
+                "Post-rollback-cleanup crash evidence is incorrect.");
+            Check(HandleRelativeTransactionState.Classify(HashText(original), HashText(next), HashText(next),
+                null, null, true, true, true) ==
+                HandleRelativeTransactionState.State.CommittedCleanupPending,
+                "Committed state without rollback was not classified.");
+
+            string cleanRoot = Path.Combine(root, "crash-after-journal-cleanup");
+            Directory.CreateDirectory(cleanRoot);
+            File.WriteAllText(Path.Combine(cleanRoot, target), original);
+            injected = false;
+            try
+            {
+                HandleRelativeCatalogTransaction.Execute(cleanRoot, target, "2.5.3",
+                    System.Text.Encoding.UTF8.GetBytes(next), TestRecord,
+                    point => { if (point == "after-journal-cleanup") throw new IOException("simulated crash"); });
+            }
+            catch (IOException) { injected = true; }
+            Check(injected && File.ReadAllText(Path.Combine(cleanRoot, target)) == next &&
+                !File.Exists(Path.Combine(cleanRoot, target + ".universal.journal")) &&
+                FilesWithSuffix(cleanRoot, ".commit").Length == 1 &&
+                FilesWithSuffix(cleanRoot, ".rollback").Length == 0,
+                "Post-journal-cleanup state is incorrect.");
+            Check(HandleRelativeTransactionState.Classify(HashText(original), HashText(next), HashText(next),
+                null, null, false, true, true) ==
+                HandleRelativeTransactionState.State.CommittedClean,
+                "Clean committed state was not classified.");
             Console.WriteLine("HANDLE_RELATIVE_TRANSACTION_EXECUTION_TESTS_PASS");
         }
         finally { try { Directory.Delete(root, true); } catch { } }
