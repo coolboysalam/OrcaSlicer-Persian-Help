@@ -205,7 +205,7 @@ internal static class NativePrototypeTests
                 Check(Directory.GetFiles(fixture,"*.stage").Length == 0);
                 Check(Directory.GetFiles(fixture,"*.rollback").Length == 0);
                 Check(TransactionRecovery.RecoverAuthenticatedPrototype(catalog,"2.5.3") ==
-                    (committed ? TransactionRecovery.State.NotStarted : TransactionRecovery.State.NotStarted));
+                    (committed ? TransactionRecovery.State.Committed : TransactionRecovery.State.NotStarted));
                 Console.WriteLine("AUTHENTICATED_PROCESS_CRASH_RECOVERY_PASS " + point);
             }
             finally { Directory.Delete(fixture,true); }
