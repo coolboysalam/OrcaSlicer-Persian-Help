@@ -96,6 +96,10 @@ jobs:
           if ($LASTEXITCODE) { throw 'Native prototype compilation failed' }
           & $exe $root
           if ($LASTEXITCODE) { throw 'Native prototype tests failed' }
+      - name: Test DPAPI isolation across Windows user profiles
+        shell: pwsh
+        run: |
+          ./universal/Test-DpapiCrossUser.ps1 -TestExecutable "$env:RUNNER_TEMP/NativePrototypeTests.exe"
       - name: Compile and test standalone disabled helper
         shell: pwsh
         run: |
