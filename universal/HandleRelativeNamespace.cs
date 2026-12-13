@@ -339,10 +339,6 @@ internal sealed class HandleRelativeNamespace : IDisposable
             if (status < 0)
                 throw new IOException("Handle-relative create failed with NTSTATUS 0x" +
                     status.ToString("X8") + " (I/O status 0x" + ioStatus.Status.ToInt64().ToString("X") + ").");
-            if (handle == null || handle.IsInvalid)
-                throw new IOException("Handle-relative create returned an invalid handle (NTSTATUS 0x" +
-                    status.ToString("X8") + ", IO_STATUS 0x" + ioStatus.Status.ToInt64().ToString("X") +
-                    ", null=" + (handle == null).ToString() + ").");
             if (handle == null || handle.IsInvalid || handle.IsClosed)
                 throw new IOException("NtCreateFile returned invalid SafeFileHandle: status=0x" +
                     status.ToString("X8") + ", ioStatus=0x" + ioStatus.Status.ToInt64().ToString("X") +
