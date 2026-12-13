@@ -403,7 +403,7 @@ internal static class HandleRelativeNamespaceTests
                     "UserProfile=" + profile + Environment.NewLine +
                     "LocalAppData=" + local + Environment.NewLine +
                     "KeyId=" + key.KeyId + Environment.NewLine;
-                File.WriteAllText(fixture, data, new System.Text.UTF8Encoding(false));
+                File.WriteAllText(shared, data, new System.Text.UTF8Encoding(false));
             }
             return 0;
         }
