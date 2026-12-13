@@ -39,7 +39,6 @@ internal static class HandleRelativeCatalogRecovery
         if (bytes == null) return;
         if (!String.Equals(Hash(bytes), expectedHash, StringComparison.OrdinalIgnoreCase))
             throw new InvalidDataException("Recovery sidecar hash mismatch; preserving evidence: " + leaf);
-        string expectedHash = Hash(bytes);
         ns.DeleteVerifiedFile(leaf, identity, MaximumCatalogBytes,
             current => String.Equals(Hash(current), expectedHash, StringComparison.OrdinalIgnoreCase));
     }
@@ -169,7 +168,7 @@ internal static class HandleRelativeCatalogRecovery
                             bytes => String.Equals(Hash(bytes), originalHash, StringComparison.OrdinalIgnoreCase));
                         if (fault != null) fault("after-committed-rollback-cleanup");
                     }
-                    ns.DeleteByIdentity(targetLeaf + ".universal.journal", journalIdentity);
+                    DeleteJournal(ns, targetLeaf + ".universal.journal", journalIdentity, journal);
                     if (fault != null) fault("after-committed-journal-cleanup");
                     return Result.CommittedCleanupCompleted;
 
