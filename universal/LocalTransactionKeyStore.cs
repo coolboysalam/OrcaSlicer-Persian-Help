@@ -60,6 +60,18 @@ internal static class LocalTransactionKeyStore
         }
     }
 
+    internal static LocalTransactionKey LoadExisting(string rootOverride)
+    {
+        if (Environment.OSVersion.Platform != PlatformID.Win32NT)
+            throw new PlatformNotSupportedException("Windows DPAPI is required.");
+        string root = String.IsNullOrEmpty(rootOverride)
+            ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"OrcaSlicerPersianHelp","Security")
+            : Path.GetFullPath(rootOverride);
+        string path = Path.Combine(root,FileName);
+        if (!File.Exists(path)) throw new FileNotFoundException("Existing transaction key is missing.",path);
+        return Read(path);
+    }
+
     private static LocalTransactionKey Read(string path)
     {
         byte[] protectedBytes = File.ReadAllBytes(path);
