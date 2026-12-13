@@ -8,7 +8,8 @@ $fullOutput = [System.IO.Path]::GetFullPath($OutputPath)
 New-Item -ItemType Directory -Path (Split-Path -Parent $fullOutput) -Force | Out-Null
 $contract = Join-Path $root 'HelperProtocolContract.cs'
 $tests = Join-Path $root 'MockNamedPipeTransportTests.cs'
-foreach ($source in @($contract,$tests)) {
+$responseContract = Join-Path $root 'HelperProtocolResponseContract.cs'
+foreach ($source in @($contract,$responseContract,$tests)) {
     if (-not (Test-Path -LiteralPath $source)) { throw "Required source file missing: $source" }
 }
 & $csc /nologo /target:exe /platform:x64 /main:MockNamedPipeTransportTests /reference:System.Core.dll /reference:System.Web.Extensions.dll "/out:$fullOutput" $contract $tests
