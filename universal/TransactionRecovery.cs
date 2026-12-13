@@ -175,17 +175,22 @@ internal static class TransactionRecovery
                 newHash = BitConverter.ToString(sha.ComputeHash(newBytes)).Replace("-","");
             }
             File.WriteAllBytes(target,oldBytes);
+            if (StartupRecoveryDecision.Evaluate(target,"2.5.3") != StartupRecoveryDecision.Action.NoRecoveryNeeded) throw new IOException("No-transaction startup decision failed.");
             File.WriteAllBytes(target+".universal.journal",EncodeJournal("2.5.3",token,oldHash,newHash));
             string stage = target+"."+token+".stage", rollback = target+"."+token+".rollback";
             if (Inspect(target,"2.5.3") != State.RolledBackOrUnchanged) throw new IOException("Unchanged inspection failed.");
+            if (StartupRecoveryDecision.Evaluate(target,"2.5.3") != StartupRecoveryDecision.Action.OriginalIntactCleanupPending) throw new IOException("Unchanged startup decision failed.");
             File.WriteAllBytes(stage,newBytes);
             if (Inspect(target,"2.5.3") != State.Prepared) throw new IOException("Prepared inspection failed.");
+            if (StartupRecoveryDecision.Evaluate(target,"2.5.3") != StartupRecoveryDecision.Action.RecoveryRequired) throw new IOException("Prepared startup decision failed.");
             File.Replace(stage,target,rollback);
             if (Inspect(target,"2.5.3") != State.Replaced) throw new IOException("Replaced inspection failed.");
             CommitMarker.WriteDurable(target+".universal.commit","2.5.3",token,newHash);
             if (Inspect(target,"2.5.3") != State.Committed) throw new IOException("Committed inspection failed.");
+            if (StartupRecoveryDecision.Evaluate(target,"2.5.3") != StartupRecoveryDecision.Action.CommittedCleanupPending) throw new IOException("Committed cleanup decision failed.");
             CommitMarker.WriteDurable(target+".universal.commit","2.5.3",token,new string('F',64));
             if (Inspect(target,"2.5.3") != State.Ambiguous) throw new IOException("Invalid commit marker accepted.");
+            if (StartupRecoveryDecision.Evaluate(target,"2.5.3") != StartupRecoveryDecision.Action.ManualReviewRequired) throw new IOException("Ambiguous startup decision failed.");
             File.Delete(target+".universal.commit");
             if (Inspect(target,"2.5.3") != State.Replaced) throw new IOException("Pre-commit state not recognized.");
             if (Inspect(target,"2.5.2") != State.Ambiguous) throw new IOException("Version mismatch accepted.");
@@ -213,6 +218,7 @@ internal static class TransactionRecovery
         }
         finally { Directory.Delete(root,true); }
         Console.WriteLine("RECOVERY_DISK_INSPECTION_PASS");
+        Console.WriteLine("STARTUP_RECOVERY_DECISION_PASS");
         Console.WriteLine("RECOVERY_JOURNAL_FORMAT_PASS");
         Console.WriteLine("RECOVERY_CLASSIFICATION_PASS");
     }
