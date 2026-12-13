@@ -391,6 +391,22 @@ internal static class HandleRelativeNamespaceTests
         string shared = Path.GetFullPath(args[1]);
         string fixture = Path.Combine(shared, "current-user-key.dpapi");
         byte[] entropy = System.Text.Encoding.UTF8.GetBytes("OrcaSlicerPersianHelp|LocalTransactionKey|v1");
+
+        if (args[0] == "--same-user-profile-probe")
+        {
+            using (var key = LocalTransactionKeyStore.LoadOrCreate(null))
+            using (var identity = System.Security.Principal.WindowsIdentity.GetCurrent())
+            {
+                string profile = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+                string local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+                string data = "UserSid=" + identity.User.Value + Environment.NewLine +
+                    "UserProfile=" + profile + Environment.NewLine +
+                    "LocalAppData=" + local + Environment.NewLine +
+                    "KeyId=" + key.KeyId + Environment.NewLine;
+                File.WriteAllText(fixture, data, new System.Text.UTF8Encoding(false));
+            }
+            return 0;
+        }
         if (args[0] == "--cross-user-prepare")
         {
             using (var key = LocalTransactionKeyStore.LoadOrCreate(null)) { }
