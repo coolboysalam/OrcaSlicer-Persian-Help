@@ -39,3 +39,8 @@ jobs:
         run: |
           & (Join-Path $env:GITHUB_WORKSPACE "universal/Test-DpapiCrossUser.ps1") -TestExecutable (Join-Path $env:RUNNER_TEMP "HandleRelativeNamespaceTests.exe")
           if ($LASTEXITCODE) { throw "DPAPI cross-user isolation test failed" }
+      - name: Run strict GUI-helper protocol contract tests
+        shell: pwsh
+        run: |
+          & (Join-Path $env:GITHUB_WORKSPACE "universal/Test-HelperProtocolContract.ps1") -OutputPath (Join-Path $env:RUNNER_TEMP "HelperProtocolContractTests.exe")
+          if ($LASTEXITCODE) { throw "GUI-helper protocol contract tests failed" }
