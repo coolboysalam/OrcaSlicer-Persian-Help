@@ -119,6 +119,13 @@ Added [WINDOWS-CLIENT-ACCEPTANCE.md](WINDOWS-CLIENT-ACCEPTANCE.md), a controlled
 - Commits: `f299e1cb` (bridge), `62af150b` (GUI button), `4b761ede` and `aaf80d0b` (CI and regex correction).
 - Scope: this is a GUI-triggered diagnostic harness that performs a local mock client/server round-trip, not a production GUI-to-helper IPC implementation. It does not invoke or elevate the helper and does not modify OrcaSlicer files.
 
+## Protocol-v1 response schema frozen
+
+- Added a strict target response schema to [GUI-HELPER-PROTOCOL.md](GUI-HELPER-PROTOCOL.md): exactly five flat fields (`protocolVersion`, `requestId`, `operation`, `status`, `diagnosticCode`), bounded 16 KiB UTF-8 frame, no duplicate/extra fields, no free-form server message, and explicit allowlists.
+- Defined statuses `accepted`, `rejected`, `completed`, `cancelled`, `failed`, and `not-ready`, plus stable diagnostic codes. GUI must localize codes itself and independently verify catalog state; `accepted` is never treated as completed.
+- Commit: `751606a0d9f87d0eed50e0ea5d14b040d8172501`.
+- This is a frozen design contract only. The existing mock transport response is explicitly not yet a conforming protocol-v1 response. Next implement a strict response parser and positive/negative contract tests; keep the GUI bridge diagnostic-only and production helper disconnected.
+
 ## Next mandatory work
 
 1. Execute [WINDOWS-CLIENT-ACCEPTANCE.md](WINDOWS-CLIENT-ACCEPTANCE.md) on disposable Windows 10/11 VMs, including same-user UAC profile continuity and hard process-termination recovery. CI on Windows Server 2022/2025 is not a substitute for this client-OS validation.
