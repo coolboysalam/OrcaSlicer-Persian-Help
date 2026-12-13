@@ -42,6 +42,8 @@ internal static class HandleRelativeNamespaceTests
             HandleRelativeTransactionState.State.Prepared,"prepared");
         expect(HandleRelativeTransactionState.Classify(original,next,null,next,original,true,false,false),
             HandleRelativeTransactionState.State.OriginalMoved,"original moved");
+        expect(HandleRelativeTransactionState.Classify(original,next,null,null,original,true,false,false),
+            HandleRelativeTransactionState.State.TargetRemovedForRollback,"target removed before rollback restore");
         expect(HandleRelativeTransactionState.Classify(original,next,next,null,original,true,false,false),
             HandleRelativeTransactionState.State.ReplacedNotCommitted,"replaced before commit");
         expect(HandleRelativeTransactionState.Classify(original,next,next,null,original,true,true,true),
