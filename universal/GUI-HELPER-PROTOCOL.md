@@ -30,6 +30,38 @@ These conditions must remain true until the release gates below are independentl
 9. **Cancellation:** UAC cancellation is reported as cancellation (1223), not success. No retry loop or automatic elevation prompt is allowed.
 10. **Audit:** Record timestamp, request ID, operation, resolved installation version, signer/digest identifiers, result code, and before/after catalog hashes. Do not log secrets, DPAPI material, full payload contents, or arbitrary user-controlled strings.
 
+## Frozen response schema (protocol v1)
+
+The response is a single flat UTF-8 JSON object, framed with a four-byte little-endian unsigned byte length. The maximum encoded frame is 16 KiB. No trailing bytes, additional requests, nested values, or duplicate properties are permitted.
+
+Exactly these five properties are required:
+
+| Property | Type | Rule |
+|---|---|---|
+| `protocolVersion` | integer | Must equal `1`. |
+| `requestId` | string | Canonical lowercase or uppercase GUID in `D` format; must equal the request ID. |
+| `operation` | string | Must exactly echo the accepted request operation: `install` or `restore`. |
+| `status` | string | One of `accepted`, `rejected`, `completed`, `cancelled`, `failed`, or `not-ready`. |
+| `diagnosticCode` | string | Stable allowlisted code; never free-form text. |
+
+Initial diagnostic-code allowlist:
+
+- `none`: no additional diagnostic.
+- `invalid-request`: request schema or framing rejected.
+- `unauthorized-client`: caller SID/session policy rejected.
+- `replay-detected`: request identifier or nonce already consumed.
+- `unsupported-installation`: canonical machine installation not eligible.
+- `unsupported-version`: product version is outside the supported allowlist.
+- `artifact-verification-failed`: signed manifest, payload, or backup validation failed.
+- `transaction-not-ready`: production transaction engine is not enabled.
+- `cancelled-by-user`: explicit cancellation, including UAC cancellation.
+- `operation-timeout`: bounded operation deadline expired.
+- `internal-error`: generic failure; sensitive exception details remain in protected local diagnostics only.
+
+The GUI must verify the response protocol version, request ID, operation echo, status, and diagnostic code against strict allowlists. It maps the stable diagnostic code to localized Persian/English text. It must not display or execute server-supplied free-form text. A response with any missing, extra, duplicate, malformed, or mismatched field is a protocol failure. A status of `accepted` is not proof of completion; only a subsequent independently verified catalog state can establish successful installation or restore.
+
+The mock response currently used by `MockNamedPipeTransportTests.cs` is a transport smoke-test payload and is not yet a conforming protocol-v1 production response. This section freezes the target schema; implementation and negative tests are a separate next task. No production client/server is authorized by this schema.
+
 ## Rejected approaches
 
 - Elevating the entire GUI or PowerShell host.
