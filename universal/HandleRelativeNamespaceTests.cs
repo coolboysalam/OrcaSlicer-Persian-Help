@@ -377,6 +377,12 @@ internal static class HandleRelativeNamespaceTests
                 Check(stagedIdentity == ns.GetIdentity("stage.tmp"), "Created file identity mismatch.");
                 Check(System.Text.Encoding.UTF8.GetString(ns.ReadFile("stage.tmp", 1024)) ==
                     "relative-create-write-flush-read", "Relative read-back mismatch.");
+                MustReject(() => ns.RenameNoReplaceVerified("stage.tmp", "bad-stage.tmp", stagedIdentity,
+                    1024, bytes => false), "rename content validator");
+                MustReject(() => ns.DeleteVerifiedFile("stage.tmp", stagedIdentity, 1024,
+                    bytes => false), "delete content validator");
+                Check(File.Exists(Path.Combine(destinationDir, "stage.tmp")),
+                    "Failed content validation mutated the stage file.");
                 MustReject(() => ns.CreateNewFile("stage.tmp", stagedBytes), "create must not overwrite an existing leaf");
                 Check(System.Text.Encoding.UTF8.GetString(ns.ReadFile("stage.tmp", 1024)) ==
                     "relative-create-write-flush-read", "Create collision modified existing content.");
