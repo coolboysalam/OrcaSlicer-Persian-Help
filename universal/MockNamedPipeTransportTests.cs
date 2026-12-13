@@ -181,11 +181,30 @@ internal static class MockNamedPipeTransportTests
 
             var serializer = new JavaScriptSerializer();
             var fields = serializer.DeserializeObject(response) as IDictionary<string, object>;
-            if (fields == null || fields.Count != 3 ||
-                !String.Equals(Convert.ToString(fields["status"]), "mock-accepted", StringComparison.Ordinal) ||
-                !String.Equals(Convert.ToString(fields["requestId"]), "123e4567-e89b-12d3-a456-426614174000", StringComparison.Ordinal) ||
-                Convert.ToInt32(fields["protocolVersion"]) != HelperProtocolContract.CurrentVersion)
-                throw new Exception("Mock pipe response validation failed.");
+            if (fields == null)
+                throw new Exception("Mock pipe response is not a JSON object. Raw response: " + response);
+
+            string[] requiredResponseFields = { "requestId", "status", "protocolVersion" };
+            foreach (string field in requiredResponseFields)
+                if (!fields.ContainsKey(field))
+                    throw new Exception("Mock pipe response missing field '" + field + "'. Raw response: " + response);
+
+            if (fields.Count != requiredResponseFields.Length)
+                throw new Exception("Mock pipe response contains unexpected fields. Raw response: " + response);
+
+            string actualStatus = Convert.ToString(fields["status"], System.Globalization.CultureInfo.InvariantCulture);
+            string actualRequestId = Convert.ToString(fields["requestId"], System.Globalization.CultureInfo.InvariantCulture);
+            int actualProtocolVersion;
+            if (!Int32.TryParse(Convert.ToString(fields["protocolVersion"], System.Globalization.CultureInfo.InvariantCulture),
+                System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out actualProtocolVersion))
+                throw new Exception("Mock pipe response protocolVersion is not an integer. Raw response: " + response);
+
+            if (!String.Equals(actualStatus, "mock-accepted", StringComparison.Ordinal))
+                throw new Exception("Unexpected mock pipe response status: " + actualStatus + ". Raw response: " + response);
+            if (!String.Equals(actualRequestId, "123e4567-e89b-12d3-a456-426614174000", StringComparison.Ordinal))
+                throw new Exception("Unexpected mock pipe response requestId: " + actualRequestId + ". Raw response: " + response);
+            if (actualProtocolVersion != HelperProtocolContract.CurrentVersion)
+                throw new Exception("Unexpected mock pipe response protocolVersion: " + actualProtocolVersion + ". Raw response: " + response);
 
             Console.WriteLine("PASS same-user named-pipe request/response");
             Console.WriteLine("PASS explicit pipe DACL");
