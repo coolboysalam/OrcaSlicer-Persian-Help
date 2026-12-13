@@ -103,6 +103,66 @@ internal static class HandleRelativeNamespaceTests
                 FilesWithSuffix(root, ".stage").Length == 0, "Successful transaction left staging residue.");
             Check(FilesWithSuffix(root, ".commit").Length == 1, "Successful transaction omitted commit evidence.");
 
+
+            string backupRoot = Path.Combine(root, "crash-after-backup");
+            Directory.CreateDirectory(backupRoot);
+            File.WriteAllText(Path.Combine(backupRoot, target), original);
+            injected = false;
+            try
+            {
+                HandleRelativeCatalogTransaction.Execute(backupRoot, target, "2.5.3",
+                    System.Text.Encoding.UTF8.GetBytes(next), TestRecord,
+                    point => { if (point == "after-backup") throw new IOException("simulated crash"); });
+            }
+            catch (IOException) { injected = true; }
+            Check(injected && File.ReadAllText(Path.Combine(backupRoot, target)) == original &&
+                File.Exists(Path.Combine(backupRoot, target + ".universal-2.5.3.previous")) &&
+                !File.Exists(Path.Combine(backupRoot, target + ".universal-2.5.3.previous.sha256")),
+                "Backup-only crash state is incorrect.");
+            HandleRelativeCatalogTransaction.Execute(backupRoot, target, "2.5.3",
+                System.Text.Encoding.UTF8.GetBytes(next), TestRecord);
+            Check(File.ReadAllText(Path.Combine(backupRoot, target)) == next &&
+                File.Exists(Path.Combine(backupRoot, target + ".universal-2.5.3.previous.sha256")),
+                "Incomplete backup pair was not safely repaired.");
+
+            string journalRoot = Path.Combine(root, "crash-after-journal");
+            Directory.CreateDirectory(journalRoot);
+            File.WriteAllText(Path.Combine(journalRoot, target), original);
+            injected = false;
+            try
+            {
+                HandleRelativeCatalogTransaction.Execute(journalRoot, target, "2.5.3",
+                    System.Text.Encoding.UTF8.GetBytes(next), TestRecord,
+                    point => { if (point == "after-journal") throw new IOException("simulated crash"); });
+            }
+            catch (IOException) { injected = true; }
+            Check(injected && File.ReadAllText(Path.Combine(journalRoot, target)) == original &&
+                File.Exists(Path.Combine(journalRoot, target + ".universal.journal")) &&
+                FilesWithSuffix(journalRoot, ".stage").Length == 0,
+                "Journal-before-stage crash state is incorrect.");
+            Check(HandleRelativeTransactionState.Classify(HashText(original), HashText(next), HashText(original),
+                null, null, true, false, false) == HandleRelativeTransactionState.State.JournaledNoStage,
+                "Journal-before-stage state classification failed.");
+
+            string stageRoot = Path.Combine(root, "crash-after-stage");
+            Directory.CreateDirectory(stageRoot);
+            File.WriteAllText(Path.Combine(stageRoot, target), original);
+            injected = false;
+            try
+            {
+                HandleRelativeCatalogTransaction.Execute(stageRoot, target, "2.5.3",
+                    System.Text.Encoding.UTF8.GetBytes(next), TestRecord,
+                    point => { if (point == "after-stage-flush") throw new IOException("simulated crash"); });
+            }
+            catch (IOException) { injected = true; }
+            Check(injected && File.ReadAllText(Path.Combine(stageRoot, target)) == original &&
+                FilesWithSuffix(stageRoot, ".stage").Length == 1 &&
+                File.Exists(Path.Combine(stageRoot, target + ".universal.journal")),
+                "Stage-flushed crash state is incorrect.");
+            Check(HandleRelativeTransactionState.Classify(HashText(original), HashText(next), HashText(original),
+                HashText(next), null, true, false, false) == HandleRelativeTransactionState.State.Prepared,
+                "Prepared state classification failed.");
+
             string crashRoot = Path.Combine(root, "crash-after-move");
             Directory.CreateDirectory(crashRoot);
             File.WriteAllText(Path.Combine(crashRoot, target), original);
