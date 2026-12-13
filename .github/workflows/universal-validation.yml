@@ -1,4 +1,4 @@
-name: Universal V4 validation - authenticated transaction integration
+name: Universal V4 validation - authenticated transaction integration (compile fix)
 on:
   push:
     branches: [universal-v4]
