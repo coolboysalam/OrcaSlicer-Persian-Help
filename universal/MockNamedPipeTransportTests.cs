@@ -41,15 +41,23 @@ internal sealed class MockNamedPipeServer
             _expectedSid = identity.User.Value;
     }
 
-    internal void RunOnce()
+    internal static PipeSecurity CreateRestrictedPipeSecurity(string userSidText)
     {
+        if (String.IsNullOrEmpty(userSidText))
+            throw new ArgumentException("A user SID is required.", "userSidText");
+
         PipeSecurity security = new PipeSecurity();
         security.SetAccessRuleProtection(true, false);
-        SecurityIdentifier userSid = new SecurityIdentifier(_expectedSid);
+        SecurityIdentifier userSid = new SecurityIdentifier(userSidText);
         SecurityIdentifier systemSid = new SecurityIdentifier(WellKnownSidType.LocalSystemSid, null);
         security.AddAccessRule(new PipeAccessRule(userSid, PipeAccessRights.ReadWrite, AccessControlType.Allow));
         security.AddAccessRule(new PipeAccessRule(systemSid, PipeAccessRights.FullControl, AccessControlType.Allow));
+        return security;
+    }
 
+    internal void RunOnce()
+    {
+        PipeSecurity security = CreateRestrictedPipeSecurity(_expectedSid);
         using (var server = new NamedPipeServerStream(_pipeName, PipeDirection.InOut, 1,
             PipeTransmissionMode.Byte, PipeOptions.None, 4096, 4096, security))
         {
@@ -159,6 +167,42 @@ internal static class MockNamedPipeTransportTests
         Buffer.BlockCopy(header, 0, result, 0, header.Length);
         if (payload != null) Buffer.BlockCopy(payload, 0, result, header.Length, payload.Length);
         return result;
+    }
+
+    private static void AssertRestrictedPipeDacl()
+    {
+        using (WindowsIdentity identity = WindowsIdentity.GetCurrent())
+        {
+            PipeSecurity security = MockNamedPipeServer.CreateRestrictedPipeSecurity(identity.User.Value);
+            if (!security.AreAccessRulesProtected)
+                throw new Exception("Pipe DACL inheritance is not disabled.");
+
+            AuthorizationRuleCollection rules = security.GetAccessRules(true, true, typeof(SecurityIdentifier));
+            if (rules.Count != 2)
+                throw new Exception("Pipe DACL must contain exactly two explicit principals.");
+
+            bool userAllowed = false;
+            bool systemAllowed = false;
+            foreach (PipeAccessRule rule in rules)
+            {
+                SecurityIdentifier sid = (SecurityIdentifier)rule.IdentityReference;
+                if (rule.AccessControlType != AccessControlType.Allow)
+                    throw new Exception("Unexpected deny/allow ACE in mock pipe DACL.");
+
+                if (sid == identity.User &&
+                    (rule.PipeAccessRights & PipeAccessRights.ReadWrite) == PipeAccessRights.ReadWrite)
+                    userAllowed = true;
+                else if (sid.IsWellKnown(WellKnownSidType.LocalSystemSid) &&
+                    (rule.PipeAccessRights & PipeAccessRights.FullControl) == PipeAccessRights.FullControl)
+                    systemAllowed = true;
+                else
+                    throw new Exception("Unexpected principal or insufficient rights in mock pipe DACL: " + sid.Value);
+            }
+
+            if (!userAllowed || !systemAllowed)
+                throw new Exception("Expected current-user ReadWrite and SYSTEM FullControl ACEs were not found.");
+        }
+        Console.WriteLine("PASS restricted pipe DACL principals and rights");
     }
 
     private static void RunFrameBoundaryTests()
@@ -273,9 +317,9 @@ internal static class MockNamedPipeTransportTests
                 throw new Exception("Unexpected mock pipe response protocolVersion: " + actualProtocolVersion + ". Raw response: " + response);
 
             Console.WriteLine("PASS same-user named-pipe request/response");
-            Console.WriteLine("PASS explicit pipe DACL");
+            AssertRestrictedPipeDacl();
             Console.WriteLine("PASS client SID verification");
-            Console.WriteLine("MOCK_NAMED_PIPE_TRANSPORT: 4 passed, 0 failed");
+            Console.WriteLine("MOCK_NAMED_PIPE_TRANSPORT: 11 passed, 0 failed");
             Console.WriteLine("MOCK_NAMED_PIPE_TRANSPORT_TESTS_PASS");
             return 0;
         }
