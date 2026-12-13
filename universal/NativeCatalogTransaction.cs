@@ -23,7 +23,7 @@ internal static class NativeCatalogTransaction
         using (var file = new VerifiedReadHandle(path))
             return file.Identity == identity && Hash(file.ReadVerified(Limit)) == Hash(original);
     }
-    private static void WriteNew(string path, byte[] bytes)
+    private static void WriteDurable(string path, byte[] bytes)\n    {\n        string temp = path + "." + Guid.NewGuid().ToString("N") + ".tmp";\n        using (var stream = new FileStream(temp,FileMode.CreateNew,FileAccess.Write,FileShare.None,4096,FileOptions.WriteThrough))\n        { stream.Write(bytes,0,bytes.Length); stream.Flush(true); }\n        try { if (File.Exists(path)) File.Replace(temp,path,null); else File.Move(temp,path); }\n        finally { if (File.Exists(temp)) File.Delete(temp); }\n    }\n    private static void WriteNew(string path, byte[] bytes)
     {
         using (var f = new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.None))
         {
@@ -87,7 +87,7 @@ internal static class NativeCatalogTransaction
             string stage = target + "." + token + ".stage";
             string rollback = target + "." + token + ".rollback";
             directories.Revalidate();
-            WriteNew(journal, TransactionRecovery.EncodeJournal(version, token, Hash(original), Hash(next)));
+            WriteNew(journal, LocalAuthenticatedRecordStore.Create(null, "JOURNAL", version, token, Hash(original), Hash(next)));
             try
             {
                 if (!hasBackup)
@@ -148,7 +148,7 @@ internal static class NativeCatalogTransaction
                 throw new IOException("Final catalog verification failed; preserving journal.");
             // Commit is recorded only after the installed catalog has been re-read and verified.
             directories.Revalidate();
-            CommitMarker.WriteDurable(target + ".universal.commit", version, token, Hash(Read(target)));
+            WriteDurable(target + ".universal.commit", LocalAuthenticatedRecordStore.Create(null, "COMMIT", version, token, Hash(original), Hash(Read(target))));
             directories.Revalidate();
             if (fault != null) fault("after-commit-marker");
             if (fault != null) fault("before-final-cleanup");
