@@ -1,34 +1,47 @@
 # Handle-relative I/O prototype — status
 
-Status: EXPERIMENTAL / BLOCKED. This code is not connected to the privileged helper or installer and must not be used for production writes.
+Status: EXPERIMENTAL / NOT PRODUCTION-AUTHORIZED. The native rename and delete primitives now pass the isolated Windows test harness on the CI runner. They remain disconnected from the privileged installer until the complete transaction, ACL, recovery and release gates are satisfied.
 
 ## Current branch
 
 `step-7-42-handle-relative-io`
 
-## Implemented prototype
+## Implemented
 
-- Opens and retains source and destination directory handles.
-- Rejects directory reparse points.
-- Opens source files with `DELETE` access and `FILE_FLAG_OPEN_REPARSE_POINT`.
+- Retains source and destination directory handles with share modes that prevent parent rename/delete while the capability is alive.
+- Rejects directory reparse points and opens file objects with `FILE_FLAG_OPEN_REPARSE_POINT`.
 - Rejects files with multiple hard links using the existing handle identity validator.
-- Checks the caller-provided expected file identity before mutation.
-- Uses `SetFileInformationByHandle(FileRenameInfo)` with a destination directory handle and a simple relative leaf name.
-- Uses `SetFileInformationByHandle(FileDispositionInfo)` for identity-checked deletion.
-- Includes an isolated Windows CI harness for rename, collision, wrong-identity, traversal, hard-link and delete cases.
+- Checks the caller-provided expected file identity immediately before mutation.
+- Performs directory-relative rename using `NtSetInformationFile` / `FileRenameInformation` (native information class 10), with `ReplaceIfExists=FALSE`, a retained destination directory handle, and a simple leaf name.
+- Performs identity-checked deletion using `SetFileInformationByHandle(FileDispositionInfo)`.
+- Includes isolated tests for cross-directory rename, destination collision/no-replace, wrong identity, traversal, hard links, reparse points where symlink creation is permitted, deletion, and preventing parent-directory rename while handles are retained.
+- Includes a Win32/native parameter matrix that records outcomes.
 
-## Current validation result
+## Root cause established
 
-The code compiles with the .NET Framework 4 compiler on Windows Server 2025 GitHub Actions. The runtime rename test still fails with Win32 error 87 (`ERROR_INVALID_PARAMETER`) in `SetFileInformationByHandle`. Earlier attempts also exposed path-form and buffer-size mistakes; the latest attempt reserves the fixed structure plus the variable name payload, but the runtime failure remains.
+On the GitHub Windows runner, the Win32 `SetFileInformationByHandle(FileRenameInfo)` call returned `ERROR_INVALID_PARAMETER (87)` for the non-null `RootDirectory` relative-name form, even with both tested directory access masks and buffer layouts. The equivalent native `NtSetInformationFile` call with the same retained directory handle and relative leaf returned `STATUS_SUCCESS (0x00000000)`.
 
-Latest checked CI run: https://github.com/coolboysalam/OrcaSlicer-Persian-Help/actions/runs/49087281883
+The Win32 absolute-path form also succeeded, but it does not provide the same directory-handle-relative namespace anchoring. The prototype therefore uses the native relative form for this isolated validation.
 
-## Safety decision
+## Validation
 
-- Do not wire this prototype into `PrivilegedHelper`.
-- Do not enable Install or Restore.
-- Do not remove the existing path-based safeguards.
-- Continue with a minimal Windows-native reproduction that records the exact `FILE_RENAME_INFO` bytes, handle access/share masks, filesystem type and Windows build. Compare the documented same-volume relative rename forms before adapting the transaction layer.
-- Keep ambiguous failures fail-closed and preserve transaction evidence.
+- C# compilation: passed.
+- Native relative rename diagnostic: passed.
+- Isolated namespace tests: passed on the first successful native implementation.
+- Current CI matrix: Windows Server 2022 and Windows Server 2025; the newest run must complete successfully before treating the matrix as green.
 
-A successful compile is not proof of correct namespace behavior or production security.
+## Important limitations
+
+- `NtSetInformationFile` is a Native API exported by `ntdll.dll`; it is not the ordinary documented Win32 application API. Its user-mode compatibility must be treated as a platform dependency and tested on the actual supported Windows client versions. Do not silently fall back to path-based mutation if the call fails.
+- This prototype is not yet integrated into `NativeCatalogTransaction` or `PrivilegedHelper`.
+- The existing transaction still uses path-based `File.Replace`, `File.Delete`, and path reopens. It is not safe to activate for elevated writes.
+- `PrivilegedHelper.Main` intentionally returns `NotReady (50)`. Keep Install and Restore disabled.
+- A successful isolated rename test is not proof of complete installer security, crash consistency, or production readiness.
+
+## Next mandatory work
+
+1. Complete Windows client compatibility testing (Windows 10 and 11 disposable VMs) for the Native API call and filesystem behavior.
+2. Refactor the catalog transaction around retained directory/file handles and a crash-recoverable sequence; do not simply replace `File.Replace` with two path-based moves.
+3. Add transaction recovery tests for process termination after each namespace mutation and preserve evidence on ambiguous states.
+4. Integrate only after the transaction and ACL boundary are independently reviewed; keep helper fail-closed until then.
+5. Complete signing, trusted-manifest pinning, and the production release gate.
