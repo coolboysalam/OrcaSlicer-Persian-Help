@@ -46,4 +46,8 @@ try {
     Remove-Item -LiteralPath $PrivatePfxOutput -Force -ErrorAction SilentlyContinue
     Remove-Item -LiteralPath $PublicKeyOutput -Force -ErrorAction SilentlyContinue
     throw
+} finally {
+    if ($cert) {
+        Remove-Item -LiteralPath ("Cert:\\CurrentUser\\My\\" + $cert.Thumbprint) -Force -ErrorAction SilentlyContinue
+    }
 }
