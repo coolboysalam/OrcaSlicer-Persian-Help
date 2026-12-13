@@ -12,7 +12,7 @@ $responseContract = Join-Path $root 'HelperProtocolResponseContract.cs'
 foreach ($source in @($contract,$responseContract,$tests)) {
     if (-not (Test-Path -LiteralPath $source)) { throw "Required source file missing: $source" }
 }
-& $csc /nologo /target:exe /platform:x64 /main:MockNamedPipeTransportTests /reference:System.Core.dll /reference:System.Web.Extensions.dll "/out:$fullOutput" $contract $tests
+& $csc /nologo /target:exe /platform:x64 /main:MockNamedPipeTransportTests /reference:System.Core.dll /reference:System.Web.Extensions.dll "/out:$fullOutput" $contract $responseContract $tests
 if ($LASTEXITCODE -ne 0) { throw 'Mock named-pipe test compilation failed.' }
 Get-FileHash -LiteralPath $fullOutput -Algorithm SHA256
 & $fullOutput
