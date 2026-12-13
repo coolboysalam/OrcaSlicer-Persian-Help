@@ -127,7 +127,7 @@ internal sealed class MockNamedPipeServer
                 throw new TimeoutException("Timed out waiting for mock pipe response.");
             }
             cancellationToken.ThrowIfCancellationRequested();
-            responseJson = readTask.GetAwaiter().GetResult();
+            responseJson = readTask.Result;
         }
     }
 
