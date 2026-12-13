@@ -65,10 +65,19 @@ The Win32 absolute-path form also succeeded, but it does not provide the same di
 
 Added [WINDOWS-CLIENT-ACCEPTANCE.md](WINDOWS-CLIENT-ACCEPTANCE.md), a controlled manual test plan for Windows 10 22H2 and a supported Windows 11 client build. Added [Build-HandleRelativeHarness.ps1](Build-HandleRelativeHarness.ps1) to compile the isolated harness locally and [Test-SameUserUacProfile.ps1](Test-SameUserUacProfile.ps1) to compare SID, profile, LocalAppData, and DPAPI key identity before and after same-user UAC elevation. These diagnostics do not access or modify any OrcaSlicer catalog. The helper remains fail-closed.
 
+## GUI release gate and helper protocol
+
+- The latest source revision hard-disables legacy Install, Restore, and online Apply in `Universal-GUI.ps1`. The legacy direct-write function exits before its former path-based implementation; the online Apply handler also exits before any download or write.
+- The GUI self-test now asserts that all three sensitive actions remain disabled after language switching and control refresh.
+- The user manually ran `Universal-GUI.ps1 -SelfTest` on a Windows client and reported successful completion. The earlier diagnostic GUI gate, catalog regression, and settings/logging tests also passed.
+- GitHub Actions for commit `c34a9657db6bfa723edf2c0f23ffc1619c51379a` passed on both Windows Server 2022 and 2025: [workflow run](https://github.com/coolboysalam/OrcaSlicer-Persian-Help/actions/runs/49095792400).
+- Added [GUI-HELPER-PROTOCOL.md](GUI-HELPER-PROTOCOL.md), a design-only trust boundary for a future unelevated GUI and authenticated, narrowly scoped helper. It specifies fixed request fields, named-pipe restrictions, nonce/replay protection, helper-side canonical resolution, response validation, cancellation handling, and a negative-test matrix.
+- No GUI-to-helper launch has been enabled. `Invoke-HelperOperation` remains `NotReady (50)`; helper digest and production manifest pins remain empty; `PrivilegedHelper.Main` remains fail-closed. The design document does not authorize privileged writes.
+
 ## Next mandatory work
 
 1. Execute [WINDOWS-CLIENT-ACCEPTANCE.md](WINDOWS-CLIENT-ACCEPTANCE.md) on disposable Windows 10/11 VMs, including same-user UAC profile continuity and hard process-termination recovery. CI on Windows Server 2022/2025 is not a substitute for this client-OS validation.
 2. Complete Windows client compatibility testing (Windows 10 and 11 disposable VMs) for the Native API calls, DPAPI profile loading, and filesystem behavior.
-3. Integrate the authenticated adapter with the actual installer only after ACL, ownership, manifest-pin, and client-Windows compatibility reviews.
+3. Implement and independently review the GUI/helper IPC protocol in [GUI-HELPER-PROTOCOL.md](GUI-HELPER-PROTOCOL.md), initially against a non-privileged mock helper only. Keep the production helper disconnected.
 4. Add hard process-termination and VM power-loss tests after every namespace mutation; preserve evidence on ambiguous states.
 5. Complete signing, trusted-manifest pinning, and the production release gate.
