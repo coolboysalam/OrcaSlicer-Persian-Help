@@ -37,6 +37,7 @@ internal static class HelperProtocolContractTests
 
         Reject("malformed JSON", "{");
         Reject("unknown field", valid.Substring(0, valid.Length - 1) + ",\"path\":\"C:\\\\Windows\"}");
+        Reject("duplicate field", valid.Replace("\"operation\":\"install\"", "\"operation\":\"install\",\"oper\\u0061tion\":\"restore\""));
         Reject("unsupported protocol version", valid.Replace("\"protocolVersion\":1", "\"protocolVersion\":2"));
         Reject("arbitrary operation", valid.Replace("\"install\"", "\"execute\""));
         Reject("arbitrary installation path", valid.Replace("desktop-default", "C:\\\\Users\\\\Public"));
