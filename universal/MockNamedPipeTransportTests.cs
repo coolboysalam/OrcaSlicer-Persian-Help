@@ -98,7 +98,7 @@ internal sealed class MockNamedPipeServer
         }
     }
 
-    private static string ReadFrame(Stream stream)
+    internal static string ReadFrame(Stream stream)
     {
         byte[] header = ReadExact(stream, 4);
         int length = BitConverter.ToInt32(header, 0);
@@ -108,7 +108,7 @@ internal sealed class MockNamedPipeServer
         return new UTF8Encoding(false, true).GetString(payload);
     }
 
-    private static void WriteFrame(Stream stream, string value)
+    internal static void WriteFrame(Stream stream, string value)
     {
         byte[] payload = new UTF8Encoding(false, true).GetBytes(value);
         if (payload.Length == 0 || payload.Length > HelperProtocolContract.MaximumMessageCharacters)
@@ -133,6 +133,66 @@ internal sealed class MockNamedPipeServer
     }
 }
 
+
+    private static void AssertFrameRejected(string name, byte[] bytes)
+    {
+        try
+        {
+            using (var stream = new MemoryStream(bytes))
+                MockNamedPipeServer.ReadFrame(stream);
+            throw new Exception("Frame was unexpectedly accepted: " + name);
+        }
+        catch (InvalidDataException) { Console.WriteLine("PASS reject " + name); }
+        catch (EndOfStreamException) { Console.WriteLine("PASS reject " + name); }
+        catch (DecoderFallbackException) { Console.WriteLine("PASS reject " + name); }
+    }
+
+    private static byte[] FrameBytes(int length, byte[] payload)
+    {
+        byte[] header = BitConverter.GetBytes(length);
+        byte[] result = new byte[header.Length + (payload == null ? 0 : payload.Length)];
+        Buffer.BlockCopy(header, 0, result, 0, header.Length);
+        if (payload != null) Buffer.BlockCopy(payload, 0, result, header.Length, payload.Length);
+        return result;
+    }
+
+    private static void RunFrameBoundaryTests()
+    {
+        AssertFrameRejected("zero length", FrameBytes(0, new byte[0]));
+        AssertFrameRejected("negative length", FrameBytes(-1, new byte[0]));
+        AssertFrameRejected("oversized length", FrameBytes(HelperProtocolContract.MaximumMessageCharacters + 1, new byte[0]));
+        AssertFrameRejected("truncated header", new byte[] { 1, 0 });
+        AssertFrameRejected("truncated payload", FrameBytes(4, new byte[] { 0x7B, 0x7D }));
+        AssertFrameRejected("invalid UTF-8", FrameBytes(1, new byte[] { 0xFF }));
+
+        byte[] valid = FrameBytes(3, new byte[] { 0x61, 0x62, 0x63 });
+        using (var source = new MemoryStream(valid))
+        using (var chunked = new ChunkedReadStream(source, 1))
+        {
+            string decoded = MockNamedPipeServer.ReadFrame(chunked);
+            if (!String.Equals(decoded, "abc", StringComparison.Ordinal))
+                throw new Exception("Partial-read frame reconstruction failed.");
+        }
+        Console.WriteLine("PASS reconstruct fragmented frame");
+    }
+
+    private sealed class ChunkedReadStream : Stream
+    {
+        private readonly Stream _inner;
+        private readonly int _maximumChunk;
+        internal ChunkedReadStream(Stream inner, int maximumChunk) { _inner = inner; _maximumChunk = maximumChunk; }
+        public override bool CanRead { get { return true; } }
+        public override bool CanSeek { get { return false; } }
+        public override bool CanWrite { get { return false; } }
+        public override long Length { get { throw new NotSupportedException(); } }
+        public override long Position { get { throw new NotSupportedException(); } set { throw new NotSupportedException(); } }
+        public override int Read(byte[] buffer, int offset, int count) { return _inner.Read(buffer, offset, Math.Min(count, _maximumChunk)); }
+        public override void Flush() { throw new NotSupportedException(); }
+        public override long Seek(long offset, SeekOrigin origin) { throw new NotSupportedException(); }
+        public override void SetLength(long value) { throw new NotSupportedException(); }
+        public override void Write(byte[] buffer, int offset, int count) { throw new NotSupportedException(); }
+    }
+
 internal static class MockNamedPipeTransportTests
 {
     private static int Main()
@@ -148,6 +208,7 @@ internal static class MockNamedPipeTransportTests
 
         try
         {
+            RunFrameBoundaryTests();
             var replay = new NonceReplayGuard();
             if (!replay.TryAccept("one-time-nonce") || replay.TryAccept("one-time-nonce"))
                 throw new Exception("Nonce replay guard failed.");
