@@ -111,10 +111,18 @@ Added [WINDOWS-CLIENT-ACCEPTANCE.md](WINDOWS-CLIENT-ACCEPTANCE.md), a controlled
 - Before any production deployment, retain an independent security review of the actual production pipe creation path and its DACL. Do not describe cross-user isolation as fully verified based only on the current mock test.
 - Proceed with non-privileged GUI-to-mock-helper integration and protocol review while keeping the privileged helper and all install/restore operations disconnected.
 
+## Non-privileged GUI-to-mock-helper bridge
+
+- Added `Invoke-MockHelperGuiTest.ps1`: a constrained GUI bridge that accepts only language selection, runs the isolated mock named-pipe transport harness in the current unelevated process context, requires the explicit success marker, and reports `Mode=mock-only`, `Elevated=false`, and `ProductionHelperLaunched=false`. It accepts no operation, installation path, URL, arbitrary executable, or elevation request.
+- Added a bilingual `Test Mock Helper` / `تست ارتباط آزمایشی` button to `Universal-GUI.ps1`. The control is diagnostic-only; Install, Restore, and Updates remain hard-disabled. The real `PrivilegedHelper.exe` is never launched.
+- Added Windows CI checks for GUI and bridge PowerShell syntax, button wiring, production-action release gates, bridge execution, and bilingual GUI self-test. Workflow: https://github.com/coolboysalam/OrcaSlicer-Persian-Help/actions/runs/49102568694 (in progress at time of update).
+- Commits: `f299e1cb` (bridge), `62af150b` (GUI button), `4b761ede` and `aaf80d0b` (CI and regex correction).
+- Scope: this is a GUI-triggered diagnostic harness that performs a local mock client/server round-trip, not a production GUI-to-helper IPC implementation. It does not invoke or elevate the helper and does not modify OrcaSlicer files.
+
 ## Next mandatory work
 
 1. Execute [WINDOWS-CLIENT-ACCEPTANCE.md](WINDOWS-CLIENT-ACCEPTANCE.md) on disposable Windows 10/11 VMs, including same-user UAC profile continuity and hard process-termination recovery. CI on Windows Server 2022/2025 is not a substitute for this client-OS validation.
 2. Complete Windows client compatibility testing (Windows 10 and 11 disposable VMs) for the Native API calls, DPAPI profile loading, and filesystem behavior.
-3. Treat the alternate-user denial test as explicitly waived by the project owner; do not report it as passed. Review nonce replay persistence across server restarts and response validation, then implement non-privileged GUI-to-mock-helper integration against the documented protocol. Keep the production helper disconnected. Before production deployment, independently review the production pipe DACL and cross-user isolation.
+3. Treat the alternate-user denial test as explicitly waived by the project owner; do not report it as passed. The GUI-triggered mock diagnostic bridge is now present, but it is not production IPC. Next review nonce replay persistence across server restarts and response validation, then design a real GUI client against the documented protocol without launching the privileged helper. Keep production actions disconnected. Before deployment, independently review production pipe DACL and cross-user isolation.
 4. Add hard process-termination and VM power-loss tests after every namespace mutation; preserve evidence on ambiguous states.
 5. Complete signing, trusted-manifest pinning, and the production release gate.
