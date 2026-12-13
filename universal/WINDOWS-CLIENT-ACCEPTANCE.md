@@ -23,9 +23,11 @@ For each VM record edition, build number, architecture, filesystem, .NET Framewo
 4. Run `Test-DpapiCrossUser.ps1`. Confirm same-user persistence succeeds and the second local user cannot decrypt the copied DPAPI ciphertext.
 5. Run `Test-HelperProcess.ps1` against the built helper as a standard user. Expected behavior: both install and restore return access denied (5); invalid selectors return 2.
 6. Sign in as a local administrator and repeat the helper process test. Expected behavior: both install and restore still return `NotReady (50)`; no catalog or sidecar is changed.
-7. Run the supplied same-user profile diagnostic from a standard-user PowerShell window:
+7. Build the isolated harness and run the supplied same-user profile diagnostic from a standard-user PowerShell window:
    ```powershell
-   .\\Test-SameUserUacProfile.ps1 -TestExecutable .\\HandleRelativeNamespaceTests.exe
+   cd .\\universal
+   .\\Build-HandleRelativeHarness.ps1 -OutputPath "$env:TEMP\\HandleRelativeNamespaceTests.exe"
+   .\\Test-SameUserUacProfile.ps1 -TestExecutable "$env:TEMP\\HandleRelativeNamespaceTests.exe"
    ```
    Approve the UAC prompt using the same account. The test compares SID, profile path, LocalAppData path, and DPAPI key identity between the normal and elevated child processes. It writes only a temporary diagnostic report and does not access or modify any OrcaSlicer catalog. Do not use alternate credentials.
 8. Cancel a UAC prompt and confirm the GUI reports cancellation (1223), not success. No helper operation should occur.
