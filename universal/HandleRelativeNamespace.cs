@@ -18,8 +18,12 @@ internal sealed class HandleRelativeNamespace : IDisposable
     private const uint FileNonDirectory = 0x00000040;
     private const uint SynchronousIoNonAlert = 0x00000020;
     private const uint ObjectCaseInsensitive = 0x00000040;
+    private const uint ShareRead = 0x00000001;
     private const uint ShareReadWrite = 0x00000003;
     private const uint ShareAll = 0x00000007;
+    private const uint FileWriteData = 0x00000002;
+    private const uint FileAttributesNormal = 0x00000080;
+    private const uint FileCreate = 2;
     private const uint OpenExisting = 3;
     private const uint OpenReparsePoint = 0x00200000;
     private const uint BackupSemantics = 0x02000000;
@@ -77,6 +81,12 @@ internal sealed class HandleRelativeNamespace : IDisposable
         ref ObjectAttributes objectAttributes, ref IoStatusBlock ioStatus,
         uint shareAccess, uint openOptions);
 
+    [DllImport("ntdll.dll")]
+    private static extern int NtCreateFile(out SafeFileHandle file, uint desiredAccess,
+        ref ObjectAttributes objectAttributes, ref IoStatusBlock ioStatus,
+        IntPtr allocationSize, uint fileAttributes, uint shareAccess,
+        uint createDisposition, uint createOptions, IntPtr eaBuffer, uint eaLength);
+
     // Native FileInformationClass.FileRenameInformation = 10.
     // The Win32 SetFileInformationByHandle wrapper rejects RootDirectory-relative
     // names on the tested Windows runner; NtSetInformationFile accepts the documented
@@ -127,6 +137,67 @@ internal sealed class HandleRelativeNamespace : IDisposable
             return HardLinkValidator.RequireSingleLink(handle);
     }
 
+
+    internal string CreateNewFile(string leaf, byte[] content)
+    {
+        ValidateLeaf(leaf);
+        if (content == null || content.Length == 0) throw new InvalidDataException("A non-empty file payload is required.");
+        RevalidateDirectories();
+        SafeFileHandle handle = CreateRelativeFile(destinationDirectoryHandle, leaf,
+            FileWriteData | DeleteAccess | ReadAttributes | Synchronize, ShareRead, FileCreate);
+        try
+        {
+            string identity = HardLinkValidator.RequireSingleLink(handle);
+            using (var stream = new FileStream(handle, FileAccess.Write, 4096, false))
+            {
+                stream.Write(content, 0, content.Length);
+                stream.Flush(true);
+            }
+            if (!String.Equals(identity, HardLinkValidator.RequireSingleLink(handle), StringComparison.Ordinal))
+                throw new IOException("Created file identity changed while writing.");
+            RevalidateDirectories();
+            return identity;
+        }
+        catch
+        {
+            try { MarkForDeletion(handle); } catch { }
+            throw;
+        }
+        finally { handle.Dispose(); }
+    }
+
+    internal byte[] ReadFile(string leaf, int maximumBytes)
+    {
+        ValidateLeaf(leaf);
+        if (maximumBytes <= 0) throw new ArgumentOutOfRangeException("maximumBytes");
+        RevalidateDirectories();
+        using (SafeFileHandle handle = OpenRegularFileRelative(destinationDirectoryHandle, leaf,
+            ReadData | ReadAttributes | Synchronize, ShareRead))
+        using (var stream = new FileStream(handle, FileAccess.Read, 4096, false))
+        {
+            if (stream.Length < 0 || stream.Length > maximumBytes) throw new InvalidDataException("Relative file exceeds the permitted size.");
+            byte[] result = new byte[(int)stream.Length];
+            int offset = 0;
+            while (offset < result.Length)
+            {
+                int read = stream.Read(result, offset, result.Length - offset);
+                if (read <= 0) throw new EndOfStreamException("Relative file changed during read.");
+                offset += read;
+            }
+            RevalidateDirectories();
+            return result;
+        }
+    }
+
+    internal string GetIdentity(string leaf)
+    {
+        ValidateLeaf(leaf);
+        RevalidateDirectories();
+        using (SafeFileHandle handle = OpenRegularFileRelative(destinationDirectoryHandle, leaf,
+            ReadAttributes | Synchronize, ShareRead))
+            return HardLinkValidator.RequireSingleLink(handle);
+    }
+
     internal void RenameNoReplace(string sourceLeaf, string destinationLeaf, string expectedIdentity)
     {
         ValidateLeaf(sourceLeaf);
@@ -135,7 +206,7 @@ internal sealed class HandleRelativeNamespace : IDisposable
             throw new ArgumentException("Expected file identity is required.", "expectedIdentity");
 
         RevalidateDirectories();
-        using (SafeFileHandle file = OpenRegularFileRelative(sourceDirectoryHandle, sourceLeaf, DeleteAccess | ReadAttributes | Synchronize))
+        using (SafeFileHandle file = OpenRegularFileRelative(sourceDirectoryHandle, sourceLeaf, DeleteAccess | ReadAttributes | Synchronize, ShareRead))
         {
             string actualIdentity = HardLinkValidator.RequireSingleLink(file);
             if (!String.Equals(actualIdentity, expectedIdentity, StringComparison.OrdinalIgnoreCase))
@@ -177,7 +248,7 @@ internal sealed class HandleRelativeNamespace : IDisposable
             throw new ArgumentException("Expected file identity is required.", "expectedIdentity");
 
         RevalidateDirectories();
-        using (SafeFileHandle file = OpenRegularFileRelative(destinationDirectoryHandle, destinationLeaf, DeleteAccess | ReadAttributes | Synchronize))
+        using (SafeFileHandle file = OpenRegularFileRelative(destinationDirectoryHandle, destinationLeaf, DeleteAccess | ReadAttributes | Synchronize, ShareRead))
         {
             string actualIdentity = HardLinkValidator.RequireSingleLink(file);
             if (!String.Equals(actualIdentity, expectedIdentity, StringComparison.OrdinalIgnoreCase))
@@ -196,7 +267,7 @@ internal sealed class HandleRelativeNamespace : IDisposable
     }
 
  
-    private static SafeFileHandle OpenRegularFileRelative(SafeFileHandle directory, string leaf, uint desiredAccess)
+    private static SafeFileHandle OpenRegularFileRelative(SafeFileHandle directory, string leaf, uint desiredAccess, uint shareAccess)
     {
         ValidateLeaf(leaf);
         IntPtr nameBuffer = Marshal.StringToHGlobalUni(leaf);
@@ -219,7 +290,7 @@ internal sealed class HandleRelativeNamespace : IDisposable
             IoStatusBlock ioStatus = new IoStatusBlock();
             SafeFileHandle handle;
             int status = NtOpenFile(out handle, desiredAccess, ref attributes, ref ioStatus,
-                ShareAll, FileNonDirectory | OpenReparsePoint | SynchronousIoNonAlert);
+                shareAccess, FileNonDirectory | OpenReparsePoint | SynchronousIoNonAlert);
             if (status < 0)
                 throw new IOException("Handle-relative file open failed with NTSTATUS 0x" +
                     status.ToString("X8") + " (I/O status 0x" +
@@ -238,6 +309,57 @@ internal sealed class HandleRelativeNamespace : IDisposable
             if (unicodeStringBuffer != IntPtr.Zero) Marshal.FreeHGlobal(unicodeStringBuffer);
             Marshal.FreeHGlobal(nameBuffer);
         }
+    }
+
+
+    private static SafeFileHandle CreateRelativeFile(SafeFileHandle directory, string leaf,
+        uint desiredAccess, uint shareAccess, uint disposition)
+    {
+        ValidateLeaf(leaf);
+        IntPtr nameBuffer = Marshal.StringToHGlobalUni(leaf);
+        IntPtr unicodeStringBuffer = IntPtr.Zero;
+        try
+        {
+            UnicodeString name = new UnicodeString();
+            name.Length = checked((ushort)System.Text.Encoding.Unicode.GetByteCount(leaf));
+            name.MaximumLength = checked((ushort)(name.Length + 2));
+            name.Buffer = nameBuffer;
+            unicodeStringBuffer = Marshal.AllocHGlobal(Marshal.SizeOf(typeof(UnicodeString)));
+            Marshal.StructureToPtr(name, unicodeStringBuffer, false);
+            ObjectAttributes attributes = new ObjectAttributes();
+            attributes.Length = Marshal.SizeOf(typeof(ObjectAttributes));
+            attributes.RootDirectory = directory.DangerousGetHandle();
+            attributes.ObjectName = unicodeStringBuffer;
+            attributes.Attributes = ObjectCaseInsensitive;
+            IoStatusBlock ioStatus = new IoStatusBlock();
+            SafeFileHandle handle;
+            int status = NtCreateFile(out handle, desiredAccess, ref attributes, ref ioStatus,
+                IntPtr.Zero, FileAttributesNormal, shareAccess, disposition,
+                FileNonDirectory | OpenReparsePoint | SynchronousIoNonAlert, IntPtr.Zero, 0);
+            if (status < 0)
+                throw new IOException("Handle-relative create failed with NTSTATUS 0x" +
+                    status.ToString("X8") + " (I/O status 0x" + ioStatus.Status.ToInt64().ToString("X") + ").");
+            if (handle == null || handle.IsInvalid) throw new IOException("Handle-relative create returned an invalid handle.");
+            try { HardLinkValidator.RequireSingleLink(handle); return handle; }
+            catch { handle.Dispose(); throw; }
+        }
+        finally
+        {
+            if (unicodeStringBuffer != IntPtr.Zero) Marshal.FreeHGlobal(unicodeStringBuffer);
+            Marshal.FreeHGlobal(nameBuffer);
+        }
+    }
+
+    private static void MarkForDeletion(SafeFileHandle handle)
+    {
+        IntPtr flag = Marshal.AllocHGlobal(1);
+        try
+        {
+            Marshal.WriteByte(flag, 0, 1);
+            if (!SetFileInformationByHandle(handle, FileDispositionInfo, flag, 1))
+                throw new Win32Exception(Marshal.GetLastWin32Error());
+        }
+        finally { Marshal.FreeHGlobal(flag); }
     }
 
     private static SafeFileHandle OpenDirectory(string path)
