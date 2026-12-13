@@ -71,13 +71,31 @@ internal static class TransactionRecovery
         {
             using (var directories = new DirectoryProtection(Path.GetDirectoryName(Path.GetFullPath(target))))
             {
-                string[] fields;
-                using (var journal = new VerifiedReadHandle(target + ".universal.journal"))
-                    fields = DecodeJournal(journal.ReadVerified(256));
-                if (fields[1] != version) return State.Ambiguous;
-                string prefix = target + "." + fields[2];
                 string targetHash = InspectHash(target,false);
                 string markerPath = target + ".universal.commit";
+                string journalPath = target + ".universal.journal";
+                string[] fields;
+                try
+                {
+                    using (var journal = new VerifiedReadHandle(journalPath))
+                        fields = DecodeJournal(journal.ReadVerified(256));
+                }
+                catch (FileNotFoundException)
+                {
+                    try
+                    {
+                        byte[] completedMarker;
+                        using (var marker = new VerifiedReadHandle(markerPath))
+                            completedMarker = marker.ReadVerified(256);
+                        string[] markerFields = CommitMarker.Decode(completedMarker);
+                        return markerFields[1] == version &&
+                            CommitMarker.Classify(completedMarker, version, markerFields[2], targetHash) == CommitMarker.State.Committed
+                            ? State.Committed : State.Ambiguous;
+                    }
+                    catch (FileNotFoundException) { return State.NotStarted; }
+                }
+                if (fields[1] != version) return State.Ambiguous;
+                string prefix = target + "." + fields[2];
                 if (File.Exists(markerPath))
                 {
                     byte[] markerBytes;
