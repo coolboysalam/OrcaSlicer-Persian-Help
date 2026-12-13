@@ -111,12 +111,16 @@ internal static class TransactionRecovery
                     using (var marker = new VerifiedReadHandle(markerPath))
                         markerBytes = marker.ReadVerified(512);
                     string[] markerFields = AuthenticatedTransactionRecord.DecodeFields(markerBytes);
-                    bool validMarker = markerFields[1] == "COMMIT" &&
-                        markerFields[3] == fields[1] && markerFields[4] == fields[2] &&
-                        Equal(markerFields[5],fields[3]) && Equal(markerFields[6],targetHash) &&
+                    bool markerAuthenticated = markerFields[1] == "COMMIT" &&
                         LocalAuthenticatedRecordStore.Verify(null,markerBytes,"COMMIT",markerFields[3],
                             markerFields[4],markerFields[5],markerFields[6]);
-                    return validMarker ? State.Committed : State.Ambiguous;
+                    if (!markerAuthenticated || markerFields[3] != fields[1] ||
+                        !Equal(markerFields[5],fields[3])) return State.Ambiguous;
+                    if (markerFields[4] == fields[2])
+                        return Equal(markerFields[6],targetHash) ? State.Committed : State.Ambiguous;
+                    // A valid marker from the immediately preceding transaction is allowed
+                    // only when its committed target hash equals this transaction's original hash.
+                    if (!Equal(markerFields[6],fields[3])) return State.Ambiguous;
                 }
                 return Classify(fields[3], fields[4], targetHash,
                     InspectHash(prefix + ".stage",true), InspectHash(prefix + ".rollback",true));
