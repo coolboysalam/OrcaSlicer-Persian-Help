@@ -99,7 +99,10 @@ internal sealed class HandleRelativeNamespace : IDisposable
             if (!String.Equals(actualIdentity, expectedIdentity, StringComparison.OrdinalIgnoreCase))
                 throw new IOException("Source file identity changed before rename.");
 
-            byte[] name = System.Text.Encoding.Unicode.GetBytes(destinationLeaf);
+            // For a same-directory rename, the Windows file-system contract requires RootDirectory=NULL.
+            // The held directory handle pins this directory against rename/delete while the
+            // destination is expressed as its canonical absolute path.
+            byte[] name = System.Text.Encoding.Unicode.GetBytes(Path.Combine(directoryPath, destinationLeaf));
             int rootOffset = IntPtr.Size == 8 ? 8 : 4;
             int lengthOffset = rootOffset + IntPtr.Size;
             int nameOffset = lengthOffset + 4;
@@ -108,10 +111,10 @@ internal sealed class HandleRelativeNamespace : IDisposable
             try
             {
                 for (int i = 0; i < total; i++) Marshal.WriteByte(buffer, i, 0);
-                // FILE_RENAME_INFO: ReplaceIfExists=FALSE, RootDirectory=held directory,
-                // FileNameLength is in bytes, followed by UTF-16 file name.
+                // FILE_RENAME_INFO: ReplaceIfExists=FALSE, RootDirectory=NULL for same-directory rename;
+                // FileNameLength is in bytes, followed by the absolute UTF-16 destination path.
                 Marshal.WriteByte(buffer, 0, 0);
-                Marshal.WriteIntPtr(buffer, rootOffset, directoryHandle.DangerousGetHandle());
+                Marshal.WriteIntPtr(buffer, rootOffset, IntPtr.Zero);
                 Marshal.WriteInt32(buffer, lengthOffset, name.Length);
                 Marshal.Copy(name, 0, IntPtr.Add(buffer, nameOffset), name.Length);
                 if (!SetFileInformationByHandle(file, FileRenameInfo, buffer, (uint)total))
