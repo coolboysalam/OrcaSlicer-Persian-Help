@@ -193,20 +193,48 @@ internal sealed class HandleRelativeNamespace : IDisposable
         using (var stream = new FileStream(handle, FileAccess.Read, 4096, false))
         {
             identity = HardLinkValidator.RequireSingleLink(handle);
-            if (stream.Length < 0 || stream.Length > maximumBytes) throw new InvalidDataException("Relative file exceeds the permitted size.");
-            byte[] result = new byte[(int)stream.Length];
-            int offset = 0;
-            while (offset < result.Length)
-            {
-                int read = stream.Read(result, offset, result.Length - offset);
-                if (read <= 0) throw new EndOfStreamException("Relative file changed during read.");
-                offset += read;
-            }
+            byte[] result = ReadBounded(stream, maximumBytes);
             if (!String.Equals(identity, HardLinkValidator.RequireSingleLink(handle), StringComparison.Ordinal))
                 throw new IOException("Relative file identity changed during read.");
             RevalidateDirectories();
             return result;
         }
+    }
+
+    internal void WithVerifiedFile(string leaf, int maximumBytes,
+        Func<byte[], string, bool> validator, Action whileOpen)
+    {
+        ValidateLeaf(leaf);
+        if (maximumBytes <= 0) throw new ArgumentOutOfRangeException("maximumBytes");
+        if (validator == null || whileOpen == null) throw new ArgumentNullException();
+        RevalidateDirectories();
+        using (SafeFileHandle handle = OpenRegularFileRelative(destinationDirectoryHandle, leaf,
+            ReadData | ReadAttributes | Synchronize, ShareRead))
+        using (var stream = new FileStream(handle, FileAccess.Read, 4096, false))
+        {
+            string identity = HardLinkValidator.RequireSingleLink(handle);
+            byte[] bytes = ReadBounded(stream, maximumBytes);
+            if (!String.Equals(identity, HardLinkValidator.RequireSingleLink(handle), StringComparison.Ordinal) ||
+                !validator(bytes, identity))
+                throw new IOException("File identity or content verification failed.");
+            whileOpen();
+            RevalidateDirectories();
+        }
+    }
+
+    private static byte[] ReadBounded(FileStream stream, int maximumBytes)
+    {
+        if (stream.Length < 0 || stream.Length > maximumBytes)
+            throw new InvalidDataException("Relative file exceeds the permitted size.");
+        byte[] result = new byte[(int)stream.Length];
+        int offset = 0;
+        while (offset < result.Length)
+        {
+            int read = stream.Read(result, offset, result.Length - offset);
+            if (read <= 0) throw new EndOfStreamException("Relative file changed during read.");
+            offset += read;
+        }
+        return result;
     }
 
     internal string GetIdentity(string leaf)
@@ -220,31 +248,37 @@ internal sealed class HandleRelativeNamespace : IDisposable
 
     internal void RenameNoReplace(string sourceLeaf, string destinationLeaf, string expectedIdentity)
     {
+        RenameNoReplaceVerified(sourceLeaf, destinationLeaf, expectedIdentity, 32 * 1024 * 1024, null);
+    }
+
+    internal void RenameNoReplaceVerified(string sourceLeaf, string destinationLeaf, string expectedIdentity,
+        int maximumBytes, Func<byte[], bool> contentValidator)
+    {
         ValidateLeaf(sourceLeaf);
         ValidateLeaf(destinationLeaf);
-        if (String.IsNullOrEmpty(expectedIdentity))
-            throw new ArgumentException("Expected file identity is required.", "expectedIdentity");
-
+        if (String.IsNullOrEmpty(expectedIdentity)) throw new ArgumentException("Expected file identity is required.", "expectedIdentity");
+        if (maximumBytes <= 0) throw new ArgumentOutOfRangeException("maximumBytes");
         RevalidateDirectories();
-        using (SafeFileHandle file = OpenRegularFileRelative(sourceDirectoryHandle, sourceLeaf, DeleteAccess | ReadAttributes | Synchronize, ShareRead))
+        using (SafeFileHandle file = OpenRegularFileRelative(sourceDirectoryHandle, sourceLeaf,
+            DeleteAccess | ReadData | ReadAttributes | Synchronize, ShareRead))
+        using (var stream = new FileStream(file, FileAccess.Read, 4096, false))
         {
             string actualIdentity = HardLinkValidator.RequireSingleLink(file);
-            if (!String.Equals(actualIdentity, expectedIdentity, StringComparison.OrdinalIgnoreCase))
-                throw new IOException("Source file identity changed before rename.");
+            byte[] bytes = ReadBounded(stream, maximumBytes);
+            if (!String.Equals(actualIdentity, expectedIdentity, StringComparison.OrdinalIgnoreCase) ||
+                !String.Equals(actualIdentity, HardLinkValidator.RequireSingleLink(file), StringComparison.Ordinal) ||
+                (contentValidator != null && !contentValidator(bytes)))
+                throw new IOException("Source identity or content changed before rename.");
 
             byte[] name = System.Text.Encoding.Unicode.GetBytes(destinationLeaf);
             int rootOffset = IntPtr.Size == 8 ? 8 : 4;
             int lengthOffset = rootOffset + IntPtr.Size;
             int nameOffset = lengthOffset + 4;
-            // Reserve the complete fixed FILE_RENAME_INFO structure (including its
-            // trailing WCHAR slot/alignment) plus the variable name payload.
             int total = (IntPtr.Size == 8 ? 24 : 16) + name.Length;
             IntPtr buffer = Marshal.AllocHGlobal(total);
             try
             {
                 for (int i = 0; i < total; i++) Marshal.WriteByte(buffer, i, 0);
-                // FILE_RENAME_INFO: target directory is explicitly anchored by
-                // RootDirectory; the new name is a simple leaf relative to that handle.
                 Marshal.WriteByte(buffer, 0, 0);
                 Marshal.WriteIntPtr(buffer, rootOffset, destinationDirectoryHandle.DangerousGetHandle());
                 Marshal.WriteInt32(buffer, lengthOffset, name.Length);
@@ -263,16 +297,26 @@ internal sealed class HandleRelativeNamespace : IDisposable
 
     internal void DeleteByIdentity(string destinationLeaf, string expectedIdentity)
     {
-        ValidateLeaf(destinationLeaf);
-        if (String.IsNullOrEmpty(expectedIdentity))
-            throw new ArgumentException("Expected file identity is required.", "expectedIdentity");
+        DeleteVerifiedFile(destinationLeaf, expectedIdentity, 32 * 1024 * 1024, null);
+    }
 
+    internal void DeleteVerifiedFile(string destinationLeaf, string expectedIdentity,
+        int maximumBytes, Func<byte[], bool> contentValidator)
+    {
+        ValidateLeaf(destinationLeaf);
+        if (String.IsNullOrEmpty(expectedIdentity)) throw new ArgumentException("Expected file identity is required.", "expectedIdentity");
+        if (maximumBytes <= 0) throw new ArgumentOutOfRangeException("maximumBytes");
         RevalidateDirectories();
-        using (SafeFileHandle file = OpenRegularFileRelative(destinationDirectoryHandle, destinationLeaf, DeleteAccess | ReadAttributes | Synchronize, ShareRead))
+        using (SafeFileHandle file = OpenRegularFileRelative(destinationDirectoryHandle, destinationLeaf,
+            DeleteAccess | ReadData | ReadAttributes | Synchronize, ShareRead))
+        using (var stream = new FileStream(file, FileAccess.Read, 4096, false))
         {
             string actualIdentity = HardLinkValidator.RequireSingleLink(file);
-            if (!String.Equals(actualIdentity, expectedIdentity, StringComparison.OrdinalIgnoreCase))
-                throw new IOException("File identity changed before delete.");
+            byte[] bytes = ReadBounded(stream, maximumBytes);
+            if (!String.Equals(actualIdentity, expectedIdentity, StringComparison.OrdinalIgnoreCase) ||
+                !String.Equals(actualIdentity, HardLinkValidator.RequireSingleLink(file), StringComparison.Ordinal) ||
+                (contentValidator != null && !contentValidator(bytes)))
+                throw new IOException("File identity or content changed before delete.");
 
             IntPtr flag = Marshal.AllocHGlobal(1);
             try
@@ -286,7 +330,6 @@ internal sealed class HandleRelativeNamespace : IDisposable
         RevalidateDirectories();
     }
 
- 
     private static SafeFileHandle OpenRegularFileRelative(SafeFileHandle directory, string leaf, uint desiredAccess, uint shareAccess)
     {
         ValidateLeaf(leaf);
