@@ -1,7 +1,7 @@
 [CmdletBinding()]
 param([string]$OutputPath = (Join-Path $env:TEMP 'HandleRelativeNamespaceTests.exe'))
 $ErrorActionPreference = 'Stop'
-$csc = Join-Path $env:WINDIR 'Microsoft\NET\Framework64\v4.0.30319\csc.exe'
+$csc = Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'
 if (-not (Test-Path -LiteralPath $csc)) { throw "C# compiler not found: $csc" }
 $root = $PSScriptRoot
 $fullOutput = [System.IO.Path]::GetFullPath($OutputPath)
