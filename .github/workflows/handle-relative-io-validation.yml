@@ -51,3 +51,8 @@ jobs:
         run: |
           & "$env:RUNNER_TEMP/HandleRelativeNamespaceTests.exe"
           if ($LASTEXITCODE) { throw "Handle-relative namespace tests failed" }
+      - name: Run DPAPI cross-user isolation test
+        shell: pwsh
+        run: |
+          & (Join-Path $env:GITHUB_WORKSPACE "universal/Test-DpapiCrossUser.ps1") -TestExecutable (Join-Path $env:RUNNER_TEMP "HandleRelativeNamespaceTests.exe")
+          if ($LASTEXITCODE) { throw "DPAPI cross-user isolation test failed" }
