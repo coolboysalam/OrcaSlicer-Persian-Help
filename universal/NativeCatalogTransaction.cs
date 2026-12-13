@@ -146,8 +146,12 @@ internal static class NativeCatalogTransaction
                 throw new IOException("Rollback missing or changed; preserving journal.");
             if (Hash(Read(target)) != Hash(next))
                 throw new IOException("Final catalog verification failed; preserving journal.");
-            if (fault != null) fault("before-final-cleanup");
+            // Commit is recorded only after the installed catalog has been re-read and verified.
             directories.Revalidate();
+            CommitMarker.WriteDurable(target + ".universal.commit", version, token, Hash(Read(target)));
+            directories.Revalidate();
+            if (fault != null) fault("after-commit-marker");
+            if (fault != null) fault("before-final-cleanup");
             File.Delete(rollback);
             if (fault != null) fault("after-rollback-cleanup");
             File.Delete(journal);
