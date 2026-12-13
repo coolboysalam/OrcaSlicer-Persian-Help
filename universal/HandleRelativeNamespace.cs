@@ -179,6 +179,12 @@ internal sealed class HandleRelativeNamespace : IDisposable
 
     internal byte[] ReadFile(string leaf, int maximumBytes)
     {
+        string ignored;
+        return ReadFile(leaf, maximumBytes, out ignored);
+    }
+
+    internal byte[] ReadFile(string leaf, int maximumBytes, out string identity)
+    {
         ValidateLeaf(leaf);
         if (maximumBytes <= 0) throw new ArgumentOutOfRangeException("maximumBytes");
         RevalidateDirectories();
@@ -186,6 +192,7 @@ internal sealed class HandleRelativeNamespace : IDisposable
             ReadData | ReadAttributes | Synchronize, ShareRead))
         using (var stream = new FileStream(handle, FileAccess.Read, 4096, false))
         {
+            identity = HardLinkValidator.RequireSingleLink(handle);
             if (stream.Length < 0 || stream.Length > maximumBytes) throw new InvalidDataException("Relative file exceeds the permitted size.");
             byte[] result = new byte[(int)stream.Length];
             int offset = 0;
@@ -195,6 +202,8 @@ internal sealed class HandleRelativeNamespace : IDisposable
                 if (read <= 0) throw new EndOfStreamException("Relative file changed during read.");
                 offset += read;
             }
+            if (!String.Equals(identity, HardLinkValidator.RequireSingleLink(handle), StringComparison.Ordinal))
+                throw new IOException("Relative file identity changed during read.");
             RevalidateDirectories();
             return result;
         }
