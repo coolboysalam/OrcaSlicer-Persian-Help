@@ -12,6 +12,7 @@ internal sealed class HandleRelativeNamespace : IDisposable
     private const uint GenericRead = 0x80000000;
     private const uint DeleteAccess = 0x00010000;
     private const uint FileListDirectory = 0x00000001;
+    private const uint FileAddFile = 0x00000002;
     private const uint ReadAttributes = 0x00000080;
     private const uint ShareReadWrite = 0x00000003;
     private const uint ShareAll = 0x00000007;
@@ -51,7 +52,9 @@ internal sealed class HandleRelativeNamespace : IDisposable
         if (String.IsNullOrWhiteSpace(trustedDirectory))
             throw new ArgumentException("A trusted directory is required.", "trustedDirectory");
         directoryPath = Path.GetFullPath(trustedDirectory);
-        directoryHandle = CreateFile(directoryPath, FileListDirectory | ReadAttributes,
+        // FILE_ADD_FILE is required by FileRenameInfo when RootDirectory is supplied.
+        // Omitting FILE_SHARE_DELETE prevents the held directory itself being renamed/deleted.
+        directoryHandle = CreateFile(directoryPath, FileListDirectory | FileAddFile | ReadAttributes,
             ShareReadWrite, IntPtr.Zero, OpenExisting,
             BackupSemantics | OpenReparsePoint, IntPtr.Zero);
         if (directoryHandle.IsInvalid)
@@ -73,7 +76,6 @@ internal sealed class HandleRelativeNamespace : IDisposable
         }
     }
 
-    // Identity format is volume serial + file index from the same open handle.
     internal static string GetFileIdentity(string path)
     {
         using (SafeFileHandle handle = OpenRegularFile(path))
@@ -160,7 +162,6 @@ internal sealed class HandleRelativeNamespace : IDisposable
 
         try
         {
-            // Reject directories, reparse points, and multiply-linked files.
             HardLinkValidator.RequireSingleLink(handle);
             return handle;
         }
@@ -185,7 +186,7 @@ internal sealed class HandleRelativeNamespace : IDisposable
         if (!String.Equals(ReadDirectoryIdentity(directoryHandle), directoryIdentity, StringComparison.Ordinal))
             throw new IOException("Retained directory identity changed.");
 
-        using (SafeFileHandle current = CreateFile(directoryPath, FileListDirectory | ReadAttributes,
+        using (SafeFileHandle current = CreateFile(directoryPath, FileListDirectory | FileAddFile | ReadAttributes,
             ShareReadWrite, IntPtr.Zero, OpenExisting, BackupSemantics | OpenReparsePoint, IntPtr.Zero))
         {
             if (current.IsInvalid)
