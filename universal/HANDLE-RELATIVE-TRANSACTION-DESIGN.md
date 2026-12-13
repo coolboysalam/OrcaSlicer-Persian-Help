@@ -61,6 +61,7 @@ The recovery classifier must accept only exact, authenticated combinations:
 | Journaled, no stage | original | absent | absent | absent | remove journal only after authenticating it and verifying original |
 | Prepared | original | next | absent | absent | remove stage after verifying original |
 | Original moved | absent | next | original | absent | restore rollback to target |
+| Target removed during rollback | absent | absent | original | absent | restore rollback to target |
 | Replaced, not committed | next | absent | original | absent | quarantine next, restore original, verify, then remove quarantine |
 | Committed, cleanup pending | next | absent | original | valid | verify next, remove rollback, then journal |
 | Clean | next | absent | absent | valid | no recovery |
@@ -72,8 +73,9 @@ Missing files must be distinguished from access-denied, sharing-violation, and I
 
 - Recovery itself uses the same retained directory handles and no-replace operations.
 - Before restoring, authenticate the journal and commit record and verify every file's identity, link count, and hash.
-- If target is absent, restore rollback to target only if target leaf is still absent.
-- If target contains the uncommitted next payload, move it to a unique quarantine leaf, restore rollback to target, verify the original hash, then delete quarantine by identity.
+- If target is absent and stage still contains the next payload, restore rollback to target only if target leaf is still absent; then delete the verified stage.
+- If target contains the uncommitted next payload, delete it by its verified identity, then restore rollback to target. If recovery is interrupted after deleting the target, the target-removed state is explicitly classified and the next recovery attempt restores rollback.
+- Verify the original hash after every restore before deleting the journal.
 - If any state is ambiguous, do not clean up, overwrite, or guess. Preserve journal, stage, rollback, and commit evidence for manual review.
 - Fault-injection tests must terminate at every durable boundary and prove idempotent restart behavior.
 
@@ -92,6 +94,14 @@ Missing files must be distinguished from access-denied, sharing-violation, and I
 `HandleRelativeCatalogTransaction.cs` now implements the forward commit sequence with the handle-relative namespace API. Its isolated CI harness verifies a successful transaction and injects interruptions after backup creation, journal creation, stage flush, moving the original to rollback, moving stage to target, commit-record creation, rollback cleanup, and journal cleanup. It also verifies repair of an interrupted backup/digest pair only when the backup matches the still-unchanged catalog.
 
 The CI harness supplies a deliberately simple test record factory. It does not prove production HMAC integration. The production call site must supply `LocalAuthenticatedRecordStore.Create` through an adapter and verify authenticated records during recovery. The recovery executor itself has not yet been implemented.
+
+## Prototype implementation status
+
+The forward prototype is implemented in `HandleRelativeCatalogTransaction.cs`. The recovery prototype is implemented in `HandleRelativeCatalogRecovery.cs`; it verifies the journal and commit through an injected record-verifier callback, classifies the exact file/hash state, and performs only handle-relative operations. The CI test uses a fixed test-only HMAC key with the real `AuthenticatedTransactionRecord` codec. Production must inject `LocalAuthenticatedRecordStore.Verify` backed by DPAPI and must not use the test key.
+
+Cross-runner CI currently exercises successful installation, interrupted backup repair, each principal forward crash boundary, all recoverable journal states, and a second interruption during rollback recovery. Latest run: https://github.com/coolboysalam/OrcaSlicer-Persian-Help/actions/runs/49089495375
+
+The fault-injection callbacks simulate exceptions at durable boundaries; they are not yet hard process-termination or power-loss tests. Windows Server runners are not a substitute for Windows 10/11 client validation.
 
 ## Current release posture
 
