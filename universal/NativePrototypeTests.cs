@@ -31,6 +31,21 @@ internal static class NativePrototypeTests
         try { action(); } catch (InvalidDataException) { return; } catch (IOException) { return; }
         throw new Exception("Expected rejection.");
     }
+    static int HoldTransactionLock(string target, string ready, string release)
+    {
+        using (var gate = new FileStream(target+".universal.lock",FileMode.OpenOrCreate,
+            FileAccess.ReadWrite,FileShare.None))
+        {
+            File.WriteAllText(ready,"ready",Encoding.ASCII);
+            DateTime deadline = DateTime.UtcNow.AddSeconds(30);
+            while (!File.Exists(release))
+            {
+                if (DateTime.UtcNow > deadline) return 4;
+                System.Threading.Thread.Sleep(50);
+            }
+        }
+        return 0;
+    }
     static int CrossUserPrepare(string directory)
     {
         Directory.CreateDirectory(directory);
@@ -84,6 +99,7 @@ internal static class NativePrototypeTests
         return 0;
     }
     static int Main(string[] args) {
+        if (args.Length == 4 && args[0] == "--hold-transaction-lock") return HoldTransactionLock(args[1],args[2],args[3]);
         if (args.Length == 2 && args[0] == "--cross-user-prepare") return CrossUserPrepare(args[1]);
         if (args.Length == 2 && args[0] == "--same-user-probe") return SameUserProbe(args[1]);
         if (args.Length == 2 && args[0] == "--cross-user-probe") return CrossUserProbe(args[1]);
@@ -121,6 +137,38 @@ internal static class NativePrototypeTests
                 Check(File.Exists(target+".universal.journal"));
                 Console.WriteLine("PROCESS_CRASH_FIXTURE_PASS " + point);
             } finally { Directory.Delete(fixture,true); }
+        }
+        {
+            string fixture = Path.Combine(Path.GetTempPath(),Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(fixture);
+            try
+            {
+                string target = Path.Combine(fixture,"OrcaSlicer.mo");
+                File.WriteAllText(target,"original",Encoding.ASCII);
+                string ready = Path.Combine(fixture,"lock-ready");
+                string release = Path.Combine(fixture,"lock-release");
+                using (var child = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo {
+                    FileName = System.Reflection.Assembly.GetExecutingAssembly().Location,
+                    Arguments = "--hold-transaction-lock \"" + target + "\" \"" + ready + "\" \"" + release + "\"",
+                    WorkingDirectory = fixture, UseShellExecute = false, CreateNoWindow = true
+                }))
+                {
+                    DateTime deadline = DateTime.UtcNow.AddSeconds(15);
+                    while (!File.Exists(ready) && !child.HasExited && DateTime.UtcNow < deadline)
+                        System.Threading.Thread.Sleep(50);
+                    Check(File.Exists(ready) && !child.HasExited);
+                    Reject(() => NativeCatalogTransaction.Execute(target,"2.5.3",Encoding.ASCII.GetBytes("translated"),false));
+                    Check(File.ReadAllText(target) == "original");
+                    Check(!File.Exists(target+".universal.journal"));
+                    File.WriteAllText(release,"release",Encoding.ASCII);
+                    if (!child.WaitForExit(15000)) { child.Kill(); child.WaitForExit(); throw new IOException("Lock-holder fixture timed out."); }
+                    Check(child.ExitCode == 0);
+                }
+                NativeCatalogTransaction.Execute(target,"2.5.3",Encoding.ASCII.GetBytes("translated"),false);
+                Check(File.ReadAllText(target) == "translated");
+                Console.WriteLine("CROSS_PROCESS_TRANSACTION_LOCK_EXCLUSION_PASS");
+            }
+            finally { Directory.Delete(fixture,true); }
         }
         foreach (string recordKind in new[]{"journal","commit"})
         {
