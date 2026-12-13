@@ -341,10 +341,51 @@ internal static class HandleRelativeNamespaceTests
         finally { try { Directory.Delete(root, true); } catch { } }
     }
 
+
+    private static void TestLocalDpapiAdapter()
+    {
+        Check(LocalAuthenticatedTransactionAdapter.SelfTest(),
+            "DPAPI-backed authenticated record adapter failed its HMAC test.");
+        string root = Path.Combine(Path.GetTempPath(), "oph-dpapi-adapter-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(root);
+        try
+        {
+            const string leaf = "catalog.mo";
+            const string original = "DPAPI adapter original";
+            const string next = "DPAPI adapter replacement";
+            File.WriteAllText(Path.Combine(root, leaf), original);
+            bool injected = false;
+            try
+            {
+                LocalAuthenticatedTransactionAdapter.Execute(root, leaf, "2.5.3",
+                    System.Text.Encoding.UTF8.GetBytes(next),
+                    point => { if (point == "after-stage-flush") throw new IOException("simulated interruption"); });
+            }
+            catch (IOException) { injected = true; }
+            Check(injected && File.ReadAllText(Path.Combine(root, leaf)) == original,
+                "DPAPI adapter did not preserve original catalog before mutation.");
+            Check(LocalAuthenticatedTransactionAdapter.Recover(root, leaf, "2.5.3") ==
+                HandleRelativeCatalogRecovery.Result.PreparedCleared &&
+                File.ReadAllText(Path.Combine(root, leaf)) == original,
+                "DPAPI adapter could not authenticate and recover a prepared transaction.");
+
+            LocalAuthenticatedTransactionAdapter.Execute(root, leaf, "2.5.3",
+                System.Text.Encoding.UTF8.GetBytes(next));
+            Check(File.ReadAllText(Path.Combine(root, leaf)) == next,
+                "DPAPI adapter did not install the verified test payload.");
+            Check(LocalAuthenticatedTransactionAdapter.Recover(root, leaf, "2.5.3") ==
+                HandleRelativeCatalogRecovery.Result.NoPendingTransaction,
+                "DPAPI adapter clean-state recovery was not idempotent.");
+            Console.WriteLine("LOCAL_DPAPI_HMAC_ADAPTER_TESTS_PASS");
+        }
+        finally { try { Directory.Delete(root, true); } catch { } }
+    }
+
     private static int Main()
     {
         TestTransactionStates();
         TestHandleRelativeTransaction();
+        TestLocalDpapiAdapter();
         string root = Path.Combine(Path.GetTempPath(), "oph-handle-relative-" + Guid.NewGuid().ToString("N"));
         string sourceDir = Path.Combine(root, "source");
         string destinationDir = Path.Combine(root, "destination");
