@@ -97,7 +97,7 @@ The CI harness supplies a deliberately simple test record factory. It does not p
 
 ## Prototype implementation status
 
-The forward prototype is implemented in `HandleRelativeCatalogTransaction.cs`. The recovery prototype is implemented in `HandleRelativeCatalogRecovery.cs`; it verifies the journal and commit through an injected record-verifier callback, classifies the exact file/hash state, and performs only handle-relative operations. The CI test uses a fixed test-only HMAC key with the real `AuthenticatedTransactionRecord` codec. Production must inject `LocalAuthenticatedRecordStore.Verify` backed by DPAPI and must not use the test key.
+The forward prototype is implemented in `HandleRelativeCatalogTransaction.cs`. The recovery prototype is implemented in `HandleRelativeCatalogRecovery.cs`; it verifies the journal and commit through an injected record-verifier callback, classifies the exact file/hash state, and performs only handle-relative operations. Rename and delete now verify the expected content on the exact handle used for the namespace mutation; the forward transaction keeps the installed target open against writers while committing and cleaning up. The CI test uses a fixed test-only HMAC key with the real `AuthenticatedTransactionRecord` codec. Production must inject `LocalAuthenticatedRecordStore.Verify` backed by DPAPI and must not use the test key.
 
 Cross-runner CI currently exercises successful installation, interrupted backup repair, each principal forward crash boundary, all recoverable journal states, and a second interruption during rollback recovery. Latest run: https://github.com/coolboysalam/OrcaSlicer-Persian-Help/actions/runs/49089495375
 
