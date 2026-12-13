@@ -40,7 +40,7 @@ internal static class HelperProtocolContract
     // JavaScriptSerializer materializes JSON objects into dictionaries and can
     // collapse duplicate property names. Scan the flat wire object first so
     // duplicate keys (including escaped aliases) are rejected before parsing.
-    private static void ValidateFlatObjectAndUniqueKeys(string json)
+    internal static void ValidateFlatObjectAndUniqueKeys(string json)
     {
         int index = 0;
         var seen = new HashSet<string>(StringComparer.Ordinal);
