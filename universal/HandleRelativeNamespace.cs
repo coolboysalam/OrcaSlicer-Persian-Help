@@ -102,6 +102,7 @@ internal sealed class HandleRelativeNamespace : IDisposable
             // For a same-directory rename, the Windows file-system contract requires
             // RootDirectory=NULL and a simple destination leaf name. The source HANDLE
             // anchors the object; the retained directory HANDLE prevents parent rename.
+            byte[] name = System.Text.Encoding.Unicode.GetBytes(destinationLeaf);
             int rootOffset = IntPtr.Size == 8 ? 8 : 4;
             int lengthOffset = rootOffset + IntPtr.Size;
             int nameOffset = lengthOffset + 4;
