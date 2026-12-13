@@ -159,6 +159,13 @@ internal static class NativePrototypeTests
             Check(firstKeyId == secondKeyId);
             Check(firstSecret.Length == 32 && secondSecret.Length == 32);
             Check(System.Linq.Enumerable.SequenceEqual(firstSecret,secondSecret));
+            byte[] localRecord=LocalAuthenticatedRecordStore.Create(keyFixture,"JOURNAL","2.5.3",new string('e',32),new string('1',64),new string('2',64));
+            Check(LocalAuthenticatedRecordStore.Verify(keyFixture,localRecord,"JOURNAL","2.5.3",new string('e',32),new string('1',64),new string('2',64)));
+            Check(!LocalAuthenticatedRecordStore.Verify(keyFixture,localRecord,"COMMIT","2.5.3",new string('e',32),new string('1',64),new string('2',64)));
+            string otherFixture=Path.Combine(Path.GetTempPath(),Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(otherFixture);
+            try { Check(!LocalAuthenticatedRecordStore.Verify(otherFixture,localRecord,"JOURNAL","2.5.3",new string('e',32),new string('1',64),new string('2',64))); }
+            finally { Directory.Delete(otherFixture,true); }
             Array.Clear(firstSecret,0,firstSecret.Length);
             Array.Clear(secondSecret,0,secondSecret.Length);
             string keyFile=Path.Combine(keyFixture,"transaction-key.dpapi");
