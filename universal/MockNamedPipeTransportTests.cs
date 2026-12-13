@@ -157,10 +157,23 @@ internal static class MockNamedPipeTransportTests
             thread.IsBackground = true;
             thread.Start();
 
-            string response;
-            MockNamedPipeServer.SendAndReceive(pipeName, request, out response);
-            if (!thread.Join(5000)) throw new TimeoutException("Mock pipe server did not stop.");
-            if (serverFailure != null) throw new Exception("Mock server failed.", serverFailure);
+            string response = null;
+            Exception clientFailure = null;
+            try
+            {
+                MockNamedPipeServer.SendAndReceive(pipeName, request, out response);
+            }
+            catch (Exception ex)
+            {
+                clientFailure = ex;
+            }
+
+            if (!thread.Join(5000))
+                throw new TimeoutException("Mock pipe server did not stop.");
+            if (serverFailure != null)
+                throw new Exception("Mock server rejected or failed while processing the client request.", serverFailure);
+            if (clientFailure != null)
+                throw new Exception("Mock pipe client failed without a server-side diagnostic.", clientFailure);
 
             var serializer = new JavaScriptSerializer();
             var fields = serializer.DeserializeObject(response) as IDictionary<string, object>;
