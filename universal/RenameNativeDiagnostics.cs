@@ -70,6 +70,51 @@ internal static class RenameNativeDiagnostics
         }
     }
 
+ 
+    [StructLayout(LayoutKind.Sequential)]
+    private struct IoStatusBlock
+    {
+        public IntPtr Status;
+        public IntPtr Information;
+    }
+
+    [DllImport("ntdll.dll")]
+    private static extern int NtSetInformationFile(SafeFileHandle file, ref IoStatusBlock ioStatus,
+        IntPtr information, uint length, int informationClass);
+
+    private static void AttemptNt(string label, string source, string destination, string targetDir)
+    {
+        using (SafeFileHandle file = CreateFile(source, DeleteAccess | GenericRead, ShareAll,
+            IntPtr.Zero, OpenExisting, OpenReparsePoint, IntPtr.Zero))
+        using (SafeFileHandle dir = OpenDir(targetDir, FileTraverse | ReadAttributes))
+        {
+            if (file.IsInvalid || dir.IsInvalid)
+            {
+                Console.WriteLine(label + ": OPEN_FAILED=" + Marshal.GetLastWin32Error());
+                return;
+            }
+            byte[] name = System.Text.Encoding.Unicode.GetBytes(Path.GetFileName(destination));
+            int rootOffset = IntPtr.Size == 8 ? 8 : 4;
+            int lengthOffset = rootOffset + IntPtr.Size;
+            int nameOffset = lengthOffset + 4;
+            int size = (IntPtr.Size == 8 ? 24 : 16) + name.Length;
+            IntPtr buffer = Marshal.AllocHGlobal(size);
+            try
+            {
+                for (int i = 0; i < size; i++) Marshal.WriteByte(buffer, i, 0);
+                Marshal.WriteInt32(buffer, 0, 0);
+                Marshal.WriteIntPtr(buffer, rootOffset, dir.DangerousGetHandle());
+                Marshal.WriteInt32(buffer, lengthOffset, name.Length);
+                Marshal.Copy(name, 0, IntPtr.Add(buffer, nameOffset), name.Length);
+                IoStatusBlock iosb = new IoStatusBlock();
+                int status = NtSetInformationFile(file, ref iosb, buffer, (uint)size, 10);
+                Console.WriteLine(label + ": NTSTATUS=0x" + status.ToString("X8") +
+                    " IO_STATUS=0x" + iosb.Status.ToInt64().ToString("X") + " size=" + size);
+            }
+            finally { Marshal.FreeHGlobal(buffer); }
+        }
+    }
+
     private static int Main()
     {
         string root = Path.Combine(Path.GetTempPath(), "oph-rename-matrix-" + Guid.NewGuid().ToString("N"));
@@ -97,6 +142,10 @@ internal static class RenameNativeDiagnostics
             run("cross-root-list-add-traverse-attrs", srcDir, dstDir, true, FileListDirectory | FileAddFile | FileTraverse | ReadAttributes, false, false, true);
             run("cross-root-fixed-plus-name", srcDir, dstDir, true, FileTraverse | ReadAttributes, false, false, false);
             run("cross-root-with-terminator", srcDir, dstDir, true, FileTraverse | ReadAttributes, false, true, true);
+            string ntSource = Path.Combine(srcDir, "nt-source.tmp");
+            string ntTarget = Path.Combine(dstDir, "nt-target.tmp");
+            File.WriteAllText(ntSource, "native-nt-test");
+            AttemptNt("nt-relative-root", ntSource, ntTarget, dstDir);
             return 0;
         }
         finally { try { Directory.Delete(root, true); } catch { } }
