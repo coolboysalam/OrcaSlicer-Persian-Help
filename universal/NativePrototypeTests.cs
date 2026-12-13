@@ -140,6 +140,38 @@ internal static class NativePrototypeTests
         Check(!AuthenticatedTransactionRecord.Verify(tamperedRecord,"JOURNAL",localKeyId,"2.5.3",localToken,signedOriginal,signedTarget,localSecret));
         Reject(() => AuthenticatedTransactionRecord.Encode("UNKNOWN",localKeyId,"2.5.3",localToken,signedOriginal,signedTarget,localSecret));
         Console.WriteLine("LOCAL_HMAC_TRANSACTION_AUTHENTICATION_PASS");
+        string keyFixture = Path.Combine(Path.GetTempPath(),Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(keyFixture);
+        try
+        {
+            string firstKeyId, secondKeyId;
+            byte[] firstSecret, secondSecret;
+            using (LocalTransactionKey first = LocalTransactionKeyStore.LoadOrCreate(keyFixture))
+            {
+                firstKeyId=first.KeyId;
+                firstSecret=(byte[])first.Secret.Clone();
+            }
+            using (LocalTransactionKey second = LocalTransactionKeyStore.LoadOrCreate(keyFixture))
+            {
+                secondKeyId=second.KeyId;
+                secondSecret=(byte[])second.Secret.Clone();
+            }
+            Check(firstKeyId == secondKeyId);
+            Check(firstSecret.Length == 32 && secondSecret.Length == 32);
+            Check(System.Linq.Enumerable.SequenceEqual(firstSecret,secondSecret));
+            Array.Clear(firstSecret,0,firstSecret.Length);
+            Array.Clear(secondSecret,0,secondSecret.Length);
+            string keyFile=Path.Combine(keyFixture,"transaction-key.dpapi");
+            byte[] damaged=File.ReadAllBytes(keyFile);
+            damaged[damaged.Length/2] ^= 0x5a;
+            File.WriteAllBytes(keyFile,damaged);
+            bool rejected=false;
+            try { using (LocalTransactionKey ignored=LocalTransactionKeyStore.LoadOrCreate(keyFixture)) { } }
+            catch (CryptographicException) { rejected=true; }
+            Check(rejected);
+            Console.WriteLine("DPAPI_LOCAL_KEY_STORE_PASS");
+        }
+        finally { Directory.Delete(keyFixture,true); }
         TransactionRecovery.SelfTest();
         byte[] helperFixture = Encoding.ASCII.GetBytes("helper fixture");
         string helperPin;
