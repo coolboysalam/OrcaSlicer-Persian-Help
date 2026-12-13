@@ -92,7 +92,7 @@ internal static class HandleRelativeCatalogTransaction
             byte[] journal = recordFactory("JOURNAL", version, token, originalHash, nextHash);
             if (journal == null || journal.Length == 0 || journal.Length > 1024)
                 throw new InvalidDataException("Authenticated journal record is invalid.");
-            ns.CreateNewFile(journalLeaf, journal);
+            string journalIdentity = ns.CreateNewFile(journalLeaf, journal);
             Fault(fault, "after-journal");
 
             ns.CreateNewFile(stageLeaf, verifiedPayload);
@@ -109,10 +109,12 @@ internal static class HandleRelativeCatalogTransaction
                 throw new IOException("Original catalog changed before namespace mutation.");
             Fault(fault, "before-original-rename");
 
-            ns.RenameNoReplace(targetLeaf, rollbackLeaf, originalIdentity);
+            ns.RenameNoReplaceVerified(targetLeaf, rollbackLeaf, originalIdentity, MaximumCatalogBytes,
+                bytes => String.Equals(Hash(bytes), originalHash, StringComparison.OrdinalIgnoreCase));
             Fault(fault, "after-original-to-rollback");
 
-            ns.RenameNoReplace(stageLeaf, targetLeaf, stageIdentity);
+            ns.RenameNoReplaceVerified(stageLeaf, targetLeaf, stageIdentity, MaximumCatalogBytes,
+                bytes => String.Equals(Hash(bytes), nextHash, StringComparison.OrdinalIgnoreCase));
             Fault(fault, "after-stage-to-target");
 
             string installedIdentity;
@@ -131,14 +133,22 @@ internal static class HandleRelativeCatalogTransaction
             byte[] commit = recordFactory("COMMIT", version, token, originalHash, installedHash);
             if (commit == null || commit.Length == 0 || commit.Length > 1024)
                 throw new InvalidDataException("Authenticated commit record is invalid.");
-            ns.CreateNewFile(commitLeaf, commit);
-            Fault(fault, "after-commit-record");
+            ns.WithVerifiedFile(targetLeaf, MaximumCatalogBytes,
+                (bytes, identity) => String.Equals(identity, installedIdentity, StringComparison.Ordinal) &&
+                    String.Equals(Hash(bytes), nextHash, StringComparison.OrdinalIgnoreCase),
+                () =>
+                {
+                    ns.CreateNewFile(commitLeaf, commit);
+                    Fault(fault, "after-commit-record");
 
-            ns.DeleteByIdentity(rollbackLeaf, rollbackIdentity);
-            Fault(fault, "after-rollback-cleanup");
-            string journalIdentity = ns.GetIdentity(journalLeaf);
-            ns.DeleteByIdentity(journalLeaf, journalIdentity);
-            Fault(fault, "after-journal-cleanup");
+                    ns.DeleteVerifiedFile(rollbackLeaf, rollbackIdentity, MaximumCatalogBytes,
+                        bytes => String.Equals(Hash(bytes), originalHash, StringComparison.OrdinalIgnoreCase));
+                    Fault(fault, "after-rollback-cleanup");
+
+                    ns.DeleteVerifiedFile(journalLeaf, journalIdentity, 1024,
+                        bytes => System.Linq.Enumerable.SequenceEqual(bytes, journal));
+                    Fault(fault, "after-journal-cleanup");
+                });
         }
     }
 }
