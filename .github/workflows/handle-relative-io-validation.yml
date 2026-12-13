@@ -22,6 +22,8 @@ jobs:
           $exe = Join-Path $env:RUNNER_TEMP "HandleRelativeNamespaceTests.exe"
           $sources = @(
             (Join-Path $root "HardLinkValidator.cs"),
+            (Join-Path $root "ProtectedPathValidator.cs"),
+            (Join-Path $root "DirectoryProtection.cs"),
             (Join-Path $root "HandleRelativeNamespace.cs"),
             (Join-Path $root "HandleRelativeNamespaceTests.cs")
           )
