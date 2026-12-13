@@ -11,7 +11,8 @@ Status: EXPERIMENTAL / NOT PRODUCTION-AUTHORIZED. The native rename and delete p
 - Retains source and destination directory handles and pins their full ancestry through `DirectoryProtection`, with share modes that prevent parent rename/delete while the capability is alive.
 - Rejects directory reparse points and opens file objects relative to retained directory handles using `NtOpenFile` with `FILE_OPEN_REPARSE_POINT` and `FILE_NON_DIRECTORY_FILE`.
 - Rejects files with multiple hard links using the existing handle identity validator.
-- Checks the caller-provided expected file identity immediately before mutation.
+- Checks the caller-provided expected file identity and optional content hash on the exact file handle used for rename/delete.
+- Keeps the installed target open with a writer-excluding share mode while the commit record is written and cleanup runs.
 - Performs directory-relative rename using `NtSetInformationFile` / `FileRenameInformation` (native information class 10), with `ReplaceIfExists=FALSE`, a retained destination directory handle, and a simple leaf name.
 - Uses `NtOpenFile` with `FILE_OPEN_REPARSE_POINT` and `FILE_NON_DIRECTORY_FILE`, then verifies the opened object's identity and link count on the same handle.
 - Performs identity-checked deletion using `SetFileInformationByHandle(FileDispositionInfo)`.
@@ -39,8 +40,8 @@ The Win32 absolute-path form also succeeded, but it does not provide the same di
 - Isolated namespace tests: passed after the relative `NtOpenFile` hardening, including identity mismatch, destination collision, parent-directory pinning, hard-link rejection, and symlink rejection where the runner permits symlink creation.
 - Windows Server 2022 CI: passed.
 - Windows Server 2025 CI: passed.
-- Combined latest matrix run (including the transaction prototype, authenticated recovery, and crash-boundary tests): https://github.com/coolboysalam/OrcaSlicer-Persian-Help/actions/runs/49089495375
-- Both Windows Server 2022 and 2025 runners passed the create/read/lock, transaction, authenticated recovery, crash-boundary, and namespace harness.
+- Combined latest matrix run (including same-handle content validation, authenticated recovery, and crash-boundary tests): https://github.com/coolboysalam/OrcaSlicer-Persian-Help/actions/runs/49089716045
+- Both Windows Server 2022 and 2025 runners passed the create/read/lock, same-handle mutation validation, transaction, authenticated recovery, crash-boundary, and namespace harness.
 - Both runners compiled the harness, passed the Win32/native parameter diagnostic, and passed the isolated namespace tests.
 
 ## Important limitations
