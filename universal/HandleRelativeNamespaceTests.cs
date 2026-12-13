@@ -35,6 +35,8 @@ internal static class HandleRelativeNamespaceTests
             };
         expect(HandleRelativeTransactionState.Classify(original,next,original,null,null,false,false,false),
             HandleRelativeTransactionState.State.NoTransaction,"no transaction");
+        expect(HandleRelativeTransactionState.Classify(original,next,original,null,null,true,false,false),
+            HandleRelativeTransactionState.State.JournaledNoStage,"journaled before stage");
         expect(HandleRelativeTransactionState.Classify(original,next,original,next,null,true,false,false),
             HandleRelativeTransactionState.State.Prepared,"prepared");
         expect(HandleRelativeTransactionState.Classify(original,next,null,next,original,true,false,false),
