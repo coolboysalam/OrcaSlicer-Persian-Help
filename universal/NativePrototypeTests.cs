@@ -76,6 +76,23 @@ internal static class NativePrototypeTests
                 Console.WriteLine("NATIVE_EXACT_VERSION_LIFECYCLE_PASS "+version);
             } finally { Directory.Delete(fixture,true); }
         }
+        string markerToken = new string('e',32);
+        string markerHash = new string('A',64);
+        byte[] markerBytes = CommitMarker.Encode("2.5.3",markerToken,markerHash);
+        if(CommitMarker.Classify(markerBytes,"2.5.3",markerToken,markerHash)!=CommitMarker.State.Committed ||
+           CommitMarker.Classify(markerBytes,"2.5.2",markerToken,markerHash)!=CommitMarker.State.Ambiguous ||
+           CommitMarker.Classify(markerBytes,"2.5.3",new string('f',32),markerHash)!=CommitMarker.State.Ambiguous ||
+           CommitMarker.Classify(markerBytes,"2.5.3",markerToken,new string('B',64))!=CommitMarker.State.Ambiguous ||
+           CommitMarker.Classify(new byte[]{1,2,3},"2.5.3",markerToken,markerHash)!=CommitMarker.State.Ambiguous ||
+           CommitMarker.Classify(null,"2.5.3",markerToken,markerHash)!=CommitMarker.State.Missing)
+            throw new InvalidOperationException("Commit marker classification regression.");
+        string markerPath=Path.Combine(Path.GetTempPath(),Guid.NewGuid().ToString("N")+".commit");
+        try {
+            CommitMarker.WriteDurable(markerPath,"2.5.3",markerToken,markerHash);
+            if(CommitMarker.Classify(File.ReadAllBytes(markerPath),"2.5.3",markerToken,markerHash)!=CommitMarker.State.Committed)
+                throw new IOException("Durable commit marker roundtrip failed.");
+        } finally { if(File.Exists(markerPath)) File.Delete(markerPath); }
+        Console.WriteLine("COMMIT_MARKER_CODEC_AND_DURABILITY_PASS");
         TransactionRecovery.SelfTest();
         byte[] helperFixture = Encoding.ASCII.GetBytes("helper fixture");
         string helperPin;
