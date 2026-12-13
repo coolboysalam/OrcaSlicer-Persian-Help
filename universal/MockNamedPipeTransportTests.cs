@@ -437,7 +437,7 @@ internal static class MockNamedPipeTransportTests
             Console.WriteLine("PASS same-user named-pipe request/response");
             AssertRestrictedPipeDacl();
             Console.WriteLine("PASS client SID verification");
-            Console.WriteLine("MOCK_NAMED_PIPE_TRANSPORT: 11 passed, 0 failed");
+            Console.WriteLine("MOCK_NAMED_PIPE_TRANSPORT: 14 passed, 0 failed");
             Console.WriteLine("MOCK_NAMED_PIPE_TRANSPORT_TESTS_PASS");
             return 0;
         }
