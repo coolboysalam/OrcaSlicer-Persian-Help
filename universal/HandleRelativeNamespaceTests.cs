@@ -24,8 +24,44 @@ internal static class HandleRelativeNamespaceTests
         throw new Exception("Expected rejection: " + message);
     }
 
+    private static void TestTransactionStates()
+    {
+        string original = new string('A', 64);
+        string next = new string('B', 64);
+        Func<HandleRelativeTransactionState.State, HandleRelativeTransactionState.State, string, bool> expect =
+            (actual, expected, label) =>
+            {
+                if (actual != expected) throw new Exception("Transaction state mismatch: " + label + " got " + actual);
+                return true;
+            };
+        expect(HandleRelativeTransactionState.Classify(original,next,original,null,null,false,false,false),
+            HandleRelativeTransactionState.State.NoTransaction,"no transaction");
+        expect(HandleRelativeTransactionState.Classify(original,next,original,next,null,true,false,false),
+            HandleRelativeTransactionState.State.Prepared,"prepared");
+        expect(HandleRelativeTransactionState.Classify(original,next,null,next,original,true,false,false),
+            HandleRelativeTransactionState.State.OriginalMoved,"original moved");
+        expect(HandleRelativeTransactionState.Classify(original,next,next,null,original,true,false,false),
+            HandleRelativeTransactionState.State.ReplacedNotCommitted,"replaced before commit");
+        expect(HandleRelativeTransactionState.Classify(original,next,next,null,original,true,true,true),
+            HandleRelativeTransactionState.State.CommittedCleanupPending,"committed cleanup pending");
+        expect(HandleRelativeTransactionState.Classify(original,next,next,null,null,false,true,true),
+            HandleRelativeTransactionState.State.CommittedClean,"committed clean");
+        expect(HandleRelativeTransactionState.Classify(original,next,next,next,original,true,false,false),
+            HandleRelativeTransactionState.State.Ambiguous,"unexpected sidecar");
+        expect(HandleRelativeTransactionState.Classify(original,next,next,null,original,true,true,false),
+            HandleRelativeTransactionState.State.Ambiguous,"invalid commit record");
+        expect(HandleRelativeTransactionState.Classify(original,next,null,null,original,true,false,false),
+            HandleRelativeTransactionState.State.Ambiguous,"missing stage after original moved");
+        expect(HandleRelativeTransactionState.Classify(original,next,original,null,null,true,false,false),
+            HandleRelativeTransactionState.State.Ambiguous,"journal without stage");
+        expect(HandleRelativeTransactionState.Classify(original,original,original,null,null,false,false,false),
+            HandleRelativeTransactionState.State.Ambiguous,"identical original and next");
+        Console.WriteLine("HANDLE_RELATIVE_TRANSACTION_STATE_TESTS_PASS");
+    }
+
     private static int Main()
     {
+        TestTransactionStates();
         string root = Path.Combine(Path.GetTempPath(), "oph-handle-relative-" + Guid.NewGuid().ToString("N"));
         string sourceDir = Path.Combine(root, "source");
         string destinationDir = Path.Combine(root, "destination");
