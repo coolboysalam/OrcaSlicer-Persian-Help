@@ -18,7 +18,6 @@ internal sealed class HandleRelativeNamespace : IDisposable
     private const uint OpenExisting = 3;
     private const uint OpenReparsePoint = 0x00200000;
     private const uint BackupSemantics = 0x02000000;
-    private const int FileRenameInfo = 3;
     private const int FileDispositionInfo = 4;
 
     [StructLayout(LayoutKind.Sequential)]
@@ -41,6 +40,21 @@ internal sealed class HandleRelativeNamespace : IDisposable
     [return: MarshalAs(UnmanagedType.Bool)]
     private static extern bool SetFileInformationByHandle(SafeFileHandle handle, int informationClass,
         IntPtr information, uint size);
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct IoStatusBlock
+    {
+        public IntPtr Status;
+        public IntPtr Information;
+    }
+
+    // Native FileInformationClass.FileRenameInformation = 10.
+    // The Win32 SetFileInformationByHandle wrapper rejects RootDirectory-relative
+    // names on the tested Windows runner; NtSetInformationFile accepts the documented
+    // relative-root form and returns the underlying NTSTATUS for fail-closed handling.
+    [DllImport("ntdll.dll")]
+    private static extern int NtSetInformationFile(SafeFileHandle file, ref IoStatusBlock ioStatus,
+        IntPtr information, uint length, int informationClass);
 
     private readonly string sourceDirectoryPath;
     private readonly string destinationDirectoryPath;
@@ -97,7 +111,7 @@ internal sealed class HandleRelativeNamespace : IDisposable
             int nameOffset = lengthOffset + 4;
             // Reserve the complete fixed FILE_RENAME_INFO structure (including its
             // trailing WCHAR slot/alignment) plus the variable name payload.
-            int total = nameOffset + name.Length + 4;
+            int total = (IntPtr.Size == 8 ? 24 : 16) + name.Length;
             IntPtr buffer = Marshal.AllocHGlobal(total);
             try
             {
@@ -108,8 +122,12 @@ internal sealed class HandleRelativeNamespace : IDisposable
                 Marshal.WriteIntPtr(buffer, rootOffset, destinationDirectoryHandle.DangerousGetHandle());
                 Marshal.WriteInt32(buffer, lengthOffset, name.Length);
                 Marshal.Copy(name, 0, IntPtr.Add(buffer, nameOffset), name.Length);
-                if (!SetFileInformationByHandle(file, FileRenameInfo, buffer, (uint)total))
-                    throw new Win32Exception(Marshal.GetLastWin32Error());
+                IoStatusBlock ioStatus = new IoStatusBlock();
+                int status = NtSetInformationFile(file, ref ioStatus, buffer, (uint)total, 10);
+                if (status < 0)
+                    throw new IOException("Handle-relative rename failed with NTSTATUS 0x" +
+                        status.ToString("X8") + " (I/O status 0x" +
+                        ioStatus.Status.ToInt64().ToString("X") + ").");
             }
             finally { Marshal.FreeHGlobal(buffer); }
         }
