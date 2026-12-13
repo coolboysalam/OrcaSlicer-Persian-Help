@@ -13,6 +13,7 @@ internal sealed class HandleRelativeNamespace : IDisposable
     private const uint DeleteAccess = 0x00010000;
     private const uint FileListDirectory = 0x00000001;
     private const uint FileAddFile = 0x00000002;
+    private const uint FileTraverse = 0x00000020;
     private const uint ReadAttributes = 0x00000080;
     private const uint ShareReadWrite = 0x00000003;
     private const uint ShareAll = 0x00000007;
@@ -54,7 +55,7 @@ internal sealed class HandleRelativeNamespace : IDisposable
         directoryPath = Path.GetFullPath(trustedDirectory);
         // FILE_ADD_FILE is required by FileRenameInfo when RootDirectory is supplied.
         // Omitting FILE_SHARE_DELETE prevents the held directory itself being renamed/deleted.
-        directoryHandle = CreateFile(directoryPath, FileListDirectory | FileAddFile | ReadAttributes,
+        directoryHandle = CreateFile(directoryPath, FileListDirectory | FileAddFile | FileTraverse | ReadAttributes,
             ShareReadWrite, IntPtr.Zero, OpenExisting,
             BackupSemantics | OpenReparsePoint, IntPtr.Zero);
         if (directoryHandle.IsInvalid)
