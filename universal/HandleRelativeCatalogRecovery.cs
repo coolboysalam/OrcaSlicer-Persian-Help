@@ -39,7 +39,16 @@ internal static class HandleRelativeCatalogRecovery
         if (bytes == null) return;
         if (!String.Equals(Hash(bytes), expectedHash, StringComparison.OrdinalIgnoreCase))
             throw new InvalidDataException("Recovery sidecar hash mismatch; preserving evidence: " + leaf);
-        ns.DeleteByIdentity(leaf, identity);
+        string expectedHash = Hash(bytes);
+        ns.DeleteVerifiedFile(leaf, identity, MaximumCatalogBytes,
+            current => String.Equals(Hash(current), expectedHash, StringComparison.OrdinalIgnoreCase));
+    }
+
+    private static void DeleteJournal(HandleRelativeNamespace ns, string leaf, string identity, byte[] journal)
+    {
+        string expectedHash = Hash(journal);
+        ns.DeleteVerifiedFile(leaf, identity, 1024,
+            current => String.Equals(Hash(current), expectedHash, StringComparison.OrdinalIgnoreCase));
     }
 
     internal static Result Recover(string directory, string targetLeaf, string version,
@@ -99,7 +108,7 @@ internal static class HandleRelativeCatalogRecovery
                 case HandleRelativeTransactionState.State.JournaledNoStage:
                     if (!String.Equals(targetHash, originalHash, StringComparison.OrdinalIgnoreCase))
                         throw new InvalidDataException("Original catalog mismatch; preserving journal.");
-                    ns.DeleteByIdentity(targetLeaf + ".universal.journal", journalIdentity);
+                    DeleteJournal(ns, targetLeaf + ".universal.journal", journalIdentity, journal);
                     if (fault != null) fault("after-journaled-no-stage-cleanup");
                     return Result.JournaledNoStageCleared;
 
@@ -107,41 +116,46 @@ internal static class HandleRelativeCatalogRecovery
                     if (!String.Equals(targetHash, originalHash, StringComparison.OrdinalIgnoreCase) ||
                         !String.Equals(stageHash, nextHash, StringComparison.OrdinalIgnoreCase))
                         throw new InvalidDataException("Prepared state hashes changed.");
-                    ns.DeleteByIdentity(stageLeaf, stageIdentity);
+                    ns.DeleteVerifiedFile(stageLeaf, stageIdentity, MaximumCatalogBytes,
+                        bytes => String.Equals(Hash(bytes), nextHash, StringComparison.OrdinalIgnoreCase));
                     if (fault != null) fault("after-prepared-stage-cleanup");
-                    ns.DeleteByIdentity(targetLeaf + ".universal.journal", journalIdentity);
+                    DeleteJournal(ns, targetLeaf + ".universal.journal", journalIdentity, journal);
                     return Result.PreparedCleared;
 
                 case HandleRelativeTransactionState.State.OriginalMoved:
                     if (!String.Equals(rollbackHash, originalHash, StringComparison.OrdinalIgnoreCase) ||
                         !String.Equals(stageHash, nextHash, StringComparison.OrdinalIgnoreCase))
                         throw new InvalidDataException("Original-moved evidence mismatch.");
-                    ns.RenameNoReplace(rollbackLeaf, targetLeaf, rollbackIdentity);
+                    ns.RenameNoReplaceVerified(rollbackLeaf, targetLeaf, rollbackIdentity, MaximumCatalogBytes,
+                        bytes => String.Equals(Hash(bytes), originalHash, StringComparison.OrdinalIgnoreCase));
                     if (fault != null) fault("after-original-restore");
                     VerifyTarget(ns, targetLeaf, originalHash);
                     DeleteIfPresent(ns, stageLeaf, nextHash);
-                    ns.DeleteByIdentity(targetLeaf + ".universal.journal", journalIdentity);
+                    DeleteJournal(ns, targetLeaf + ".universal.journal", journalIdentity, journal);
                     return Result.OriginalRestored;
 
                 case HandleRelativeTransactionState.State.TargetRemovedForRollback:
                     if (!String.Equals(rollbackHash, originalHash, StringComparison.OrdinalIgnoreCase))
                         throw new InvalidDataException("Rollback evidence mismatch after target removal.");
-                    ns.RenameNoReplace(rollbackLeaf, targetLeaf, rollbackIdentity);
+                    ns.RenameNoReplaceVerified(rollbackLeaf, targetLeaf, rollbackIdentity, MaximumCatalogBytes,
+                        bytes => String.Equals(Hash(bytes), originalHash, StringComparison.OrdinalIgnoreCase));
                     if (fault != null) fault("after-original-restore");
                     VerifyTarget(ns, targetLeaf, originalHash);
-                    ns.DeleteByIdentity(targetLeaf + ".universal.journal", journalIdentity);
+                    DeleteJournal(ns, targetLeaf + ".universal.journal", journalIdentity, journal);
                     return Result.OriginalRestored;
 
                 case HandleRelativeTransactionState.State.ReplacedNotCommitted:
                     if (!String.Equals(targetHash, nextHash, StringComparison.OrdinalIgnoreCase) ||
                         !String.Equals(rollbackHash, originalHash, StringComparison.OrdinalIgnoreCase))
                         throw new InvalidDataException("Uncommitted replacement evidence mismatch.");
-                    ns.DeleteByIdentity(targetLeaf, targetIdentity);
+                    ns.DeleteVerifiedFile(targetLeaf, targetIdentity, MaximumCatalogBytes,
+                        bytes => String.Equals(Hash(bytes), nextHash, StringComparison.OrdinalIgnoreCase));
                     if (fault != null) fault("after-uncommitted-target-delete");
-                    ns.RenameNoReplace(rollbackLeaf, targetLeaf, rollbackIdentity);
+                    ns.RenameNoReplaceVerified(rollbackLeaf, targetLeaf, rollbackIdentity, MaximumCatalogBytes,
+                        bytes => String.Equals(Hash(bytes), originalHash, StringComparison.OrdinalIgnoreCase));
                     if (fault != null) fault("after-original-restore");
                     VerifyTarget(ns, targetLeaf, originalHash);
-                    ns.DeleteByIdentity(targetLeaf + ".universal.journal", journalIdentity);
+                    DeleteJournal(ns, targetLeaf + ".universal.journal", journalIdentity, journal);
                     return Result.ReplacedRolledBack;
 
                 case HandleRelativeTransactionState.State.CommittedCleanupPending:
@@ -151,7 +165,8 @@ internal static class HandleRelativeCatalogRecovery
                     {
                         if (!String.Equals(rollbackHash, originalHash, StringComparison.OrdinalIgnoreCase))
                             throw new InvalidDataException("Committed rollback evidence mismatch.");
-                        ns.DeleteByIdentity(rollbackLeaf, rollbackIdentity);
+                        ns.DeleteVerifiedFile(rollbackLeaf, rollbackIdentity, MaximumCatalogBytes,
+                            bytes => String.Equals(Hash(bytes), originalHash, StringComparison.OrdinalIgnoreCase));
                         if (fault != null) fault("after-committed-rollback-cleanup");
                     }
                     ns.DeleteByIdentity(targetLeaf + ".universal.journal", journalIdentity);
