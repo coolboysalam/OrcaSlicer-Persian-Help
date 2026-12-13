@@ -16,7 +16,43 @@ internal static class NativePrototypeTests
         try { action(); } catch (InvalidDataException) { return; } catch (IOException) { return; }
         throw new Exception("Expected rejection.");
     }
+    static int CrossUserPrepare(string directory)
+    {
+        Directory.CreateDirectory(directory);
+        using (LocalTransactionKey key = LocalTransactionKeyStore.LoadOrCreate(null))
+        {
+            byte[] record = AuthenticatedTransactionRecord.Encode("JOURNAL",key.KeyId,"2.5.3",
+                new string('b',32),new string('1',64),new string('2',64),key.Secret);
+            File.WriteAllBytes(Path.Combine(directory,"record.bin"),record);
+        }
+        string source = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+            "OrcaSlicerPersianHelp","Security","transaction-key.dpapi");
+        File.Copy(source,Path.Combine(directory,"protected-key.bin"),true);
+        Console.WriteLine("DPAPI_CROSS_USER_PREPARE_PASS");
+        return 0;
+    }
+    static int CrossUserProbe(string directory)
+    {
+        string root = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+            "OrcaSlicerPersianHelp","Security");
+        Directory.CreateDirectory(root);
+        string keyPath = Path.Combine(root,"transaction-key.dpapi");
+        File.Copy(Path.Combine(directory,"protected-key.bin"),keyPath,true);
+        byte[] before = File.ReadAllBytes(keyPath);
+        bool rejected = false;
+        try { using (LocalTransactionKey ignored = LocalTransactionKeyStore.LoadExisting(null)) { } }
+        catch (CryptographicException) { rejected = true; }
+        Check(rejected);
+        byte[] record = File.ReadAllBytes(Path.Combine(directory,"record.bin"));
+        Check(!LocalAuthenticatedRecordStore.Verify(null,record,"JOURNAL","2.5.3",
+            new string('b',32),new string('1',64),new string('2',64)));
+        Check(System.Linq.Enumerable.SequenceEqual(before,File.ReadAllBytes(keyPath)));
+        Console.WriteLine("DPAPI_CROSS_USER_REJECTED_WITHOUT_KEY_REPLACEMENT");
+        return 0;
+    }
     static int Main(string[] args) {
+        if (args.Length == 2 && args[0] == "--cross-user-prepare") return CrossUserPrepare(args[1]);
+        if (args.Length == 2 && args[0] == "--cross-user-probe") return CrossUserProbe(args[1]);
         if (args.Length == 2 && args[0] == "--crash-fixture")
         {
             string point = args[1];
