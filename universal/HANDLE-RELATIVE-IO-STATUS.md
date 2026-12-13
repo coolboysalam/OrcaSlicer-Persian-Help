@@ -74,10 +74,18 @@ Added [WINDOWS-CLIENT-ACCEPTANCE.md](WINDOWS-CLIENT-ACCEPTANCE.md), a controlled
 - Added [GUI-HELPER-PROTOCOL.md](GUI-HELPER-PROTOCOL.md), a design-only trust boundary for a future unelevated GUI and authenticated, narrowly scoped helper. It specifies fixed request fields, named-pipe restrictions, nonce/replay protection, helper-side canonical resolution, response validation, cancellation handling, and a negative-test matrix.
 - No GUI-to-helper launch has been enabled. `Invoke-HelperOperation` remains `NotReady (50)`; helper digest and production manifest pins remain empty; `PrivilegedHelper.Main` remains fail-closed. The design document does not authorize privileged writes.
 
+## Protocol contract prototype
+
+- Added [HelperProtocolContract.cs](HelperProtocolContract.cs): a versioned, bounded, flat JSON request schema with fixed operation and installation-selector allowlists, GUID request ID, 256-bit nonce syntax, product-version validation, and SHA-256 digest validation.
+- The parser rejects unknown/missing fields, nested values, duplicate keys (including escaped aliases), malformed JSON, unsupported protocol versions, invalid identifiers, invalid nonce/digest, arbitrary paths, and oversized messages.
+- Added [HelperProtocolContractTests.cs](HelperProtocolContractTests.cs) and [Test-HelperProtocolContract.ps1](Test-HelperProtocolContract.ps1) for positive and negative tests. The script compiles and runs a non-elevated local test executable.
+- Added the protocol contract test step to Windows Server 2022/2025 CI. Latest run: https://github.com/coolboysalam/OrcaSlicer-Persian-Help/actions/runs/49096235839 (pending at the time this status was written).
+- This is schema validation only, not authenticated IPC. It does not implement a named pipe, nonce replay cache, client-token inspection, signer validation, helper launch, or privileged operation. Those remain separate mandatory gates.
+
 ## Next mandatory work
 
 1. Execute [WINDOWS-CLIENT-ACCEPTANCE.md](WINDOWS-CLIENT-ACCEPTANCE.md) on disposable Windows 10/11 VMs, including same-user UAC profile continuity and hard process-termination recovery. CI on Windows Server 2022/2025 is not a substitute for this client-OS validation.
 2. Complete Windows client compatibility testing (Windows 10 and 11 disposable VMs) for the Native API calls, DPAPI profile loading, and filesystem behavior.
-3. Implement and independently review the GUI/helper IPC protocol in [GUI-HELPER-PROTOCOL.md](GUI-HELPER-PROTOCOL.md), initially against a non-privileged mock helper only. Keep the production helper disconnected.
+3. Implement and independently review the authenticated GUI/helper IPC transport described in [GUI-HELPER-PROTOCOL.md](GUI-HELPER-PROTOCOL.md), initially against a non-privileged mock helper only. The request schema prototype is not an IPC security boundary. Keep the production helper disconnected.
 4. Add hard process-termination and VM power-loss tests after every namespace mutation; preserve evidence on ambiguous states.
 5. Complete signing, trusted-manifest pinning, and the production release gate.
