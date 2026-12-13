@@ -9,7 +9,7 @@ Status: EXPERIMENTAL / NOT PRODUCTION-AUTHORIZED. The native rename and delete p
 ## Implemented
 
 - Retains source and destination directory handles with share modes that prevent parent rename/delete while the capability is alive.
-- Rejects directory reparse points and opens file objects with `FILE_FLAG_OPEN_REPARSE_POINT`.
+- Rejects directory reparse points and opens file objects relative to retained directory handles using `NtOpenFile` with `FILE_OPEN_REPARSE_POINT` and `FILE_NON_DIRECTORY_FILE`.
 - Rejects files with multiple hard links using the existing handle identity validator.
 - Checks the caller-provided expected file identity immediately before mutation.
 - Performs directory-relative rename using `NtSetInformationFile` / `FileRenameInformation` (native information class 10), with `ReplaceIfExists=FALSE`, a retained destination directory handle, and a simple leaf name.
@@ -28,10 +28,10 @@ The Win32 absolute-path form also succeeded, but it does not provide the same di
 
 - C# compilation: passed.
 - Native relative rename diagnostic: passed.
-- Isolated namespace tests: passed on the first successful native implementation.
+- Isolated namespace tests: passed after the relative `NtOpenFile` hardening, including identity mismatch, destination collision, parent-directory pinning, hard-link rejection, and symlink rejection where the runner permits symlink creation.
 - Windows Server 2022 CI: passed.
 - Windows Server 2025 CI: passed.
-- Combined latest matrix run: https://github.com/coolboysalam/OrcaSlicer-Persian-Help/actions/runs/49087811083
+- Combined latest matrix run (including relative file-open hardening): https://github.com/coolboysalam/OrcaSlicer-Persian-Help/actions/runs/49087811083
 - Both runners compiled the harness, passed the Win32/native parameter diagnostic, and passed the isolated namespace tests.
 
 ## Important limitations
