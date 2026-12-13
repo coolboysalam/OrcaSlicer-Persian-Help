@@ -28,11 +28,10 @@ internal static class HandleRelativeNamespaceTests
     {
         string original = new string('A', 64);
         string next = new string('B', 64);
-        Func<HandleRelativeTransactionState.State, HandleRelativeTransactionState.State, string, bool> expect =
+        Action<HandleRelativeTransactionState.State, HandleRelativeTransactionState.State, string> expect =
             (actual, expected, label) =>
             {
                 if (actual != expected) throw new Exception("Transaction state mismatch: " + label + " got " + actual);
-                return true;
             };
         expect(HandleRelativeTransactionState.Classify(original,next,original,null,null,false,false,false),
             HandleRelativeTransactionState.State.NoTransaction,"no transaction");
