@@ -141,6 +141,15 @@ Added [WINDOWS-CLIENT-ACCEPTANCE.md](WINDOWS-CLIENT-ACCEPTANCE.md), a controlled
 - Commits: `23b5285e`, `7ad217ee`, `147eb25f`. Windows 2022/2025 CI run: https://github.com/coolboysalam/OrcaSlicer-Persian-Help/actions/runs/49104488748 (in progress at time of update).
 - This establishes a protocol-conforming non-privileged mock round-trip, not a production GUI-to-privileged-helper connection. The GUI diagnostic button invokes this isolated test harness. Production helper remains disconnected and Install/Restore/online Apply remain disabled.
 
+## Live-pipe timeout, cancellation, and response-correlation tests
+
+- Added bounded response waiting to the test-only named-pipe client. The response wait is capped, and cancellation disposes the client pipe to unblock the pending read. Connect timeout remains bounded separately.
+- Added live named-pipe negative coverage for a response carrying a mismatched request ID; the strict response parser must reject it.
+- Added tests for response timeout and explicit cancellation while the server is connected but does not send a response.
+- Existing transport framing, DACL, SID, nonce, and valid protocol-v1 round-trip tests remain in the same harness.
+- Commits: `6beab6b0`, `3546d666`, `562df30a`. Windows 2022/2025 CI: https://github.com/coolboysalam/OrcaSlicer-Persian-Help/actions/runs/49105091450 (in progress at time of update). An earlier run failed because the transport test compiler command did not link the response parser; the runner was corrected in `147eb25f`, and the subsequent full workflow passed before these timeout/cancellation additions.
+- These are still mock-only tests. No production helper is launched and no installation or restore is performed.
+
 ## Next mandatory work
 
 1. Execute [WINDOWS-CLIENT-ACCEPTANCE.md](WINDOWS-CLIENT-ACCEPTANCE.md) on disposable Windows 10/11 VMs, including same-user UAC profile continuity and hard process-termination recovery. CI on Windows Server 2022/2025 is not a substitute for this client-OS validation.
