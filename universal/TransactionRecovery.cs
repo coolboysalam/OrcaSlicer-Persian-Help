@@ -128,7 +128,102 @@ internal static class TransactionRecovery
         }
         catch (Exception) { return State.Ambiguous; }
     }
-    // Fixture-only recovery: never called by the privileged entry point.
+    // Conservative authenticated prototype recovery. This is intentionally not
+    // wired to the privileged helper: path-based cleanup still needs a native
+    // handle-relative implementation before production/elevated use.
+    internal static State RecoverAuthenticatedPrototype(string target, string version)
+    {
+        string fullTarget = Path.GetFullPath(target);
+        string directory = Path.GetDirectoryName(fullTarget);
+        using (var directories = new DirectoryProtection(directory))
+        using (var gate = new FileStream(fullTarget+".universal.lock",FileMode.OpenOrCreate,
+            FileAccess.ReadWrite,FileShare.None))
+        {
+            HardLinkValidator.RequireSingleLink(gate.SafeFileHandle);
+            directories.Revalidate();
+            State state = Inspect(fullTarget,version);
+            if (state == State.Ambiguous || state == State.NotStarted)
+            {
+                if (state == State.NotStarted) return state;
+                throw new InvalidDataException("Ambiguous transaction; manual review required.");
+            }
+
+            string journalPath = fullTarget+".universal.journal";
+            if (!File.Exists(journalPath))
+            {
+                if (state == State.Committed) return state;
+                throw new InvalidDataException("Authenticated journal is missing.");
+            }
+            byte[] journalBytes;
+            using (var journal = new VerifiedReadHandle(journalPath))
+                journalBytes = journal.ReadVerified(512);
+            string[] fields = AuthenticatedTransactionRecord.DecodeFields(journalBytes);
+            if (fields[1] != "JOURNAL" || fields[3] != version ||
+                !LocalAuthenticatedRecordStore.Verify(null,journalBytes,"JOURNAL",fields[3],
+                    fields[4],fields[5],fields[6]))
+                throw new InvalidDataException("Journal authentication failed.");
+
+            string prefix = fullTarget+"."+fields[4];
+            string stage = prefix+".stage";
+            string rollback = prefix+".rollback";
+            string originalHash = fields[5], nextHash = fields[6];
+            string targetHash = InspectHash(fullTarget,false);
+            string stageHash = InspectHash(stage,true);
+            string rollbackHash = InspectHash(rollback,true);
+            State exact = Classify(originalHash,nextHash,targetHash,stageHash,rollbackHash);
+            if (state == State.Committed)
+            {
+                // Commit marker already authenticates the installed target.
+                if (!Equal(targetHash,nextHash))
+                    throw new InvalidDataException("Committed target does not match journal.");
+                if (stageHash != null)
+                {
+                    if (!Equal(stageHash,nextHash)) throw new InvalidDataException("Unexpected stage content.");
+                    directories.Revalidate();
+                    File.Delete(stage);
+                }
+                if (rollbackHash != null)
+                {
+                    if (!Equal(rollbackHash,originalHash)) throw new InvalidDataException("Unexpected rollback content.");
+                    directories.Revalidate();
+                    File.Delete(rollback);
+                }
+            }
+            else if (exact == State.Replaced)
+            {
+                if (!Equal(rollbackHash,originalHash) || stageHash != null)
+                    throw new InvalidDataException("Rollback evidence does not match authenticated journal.");
+                directories.Revalidate();
+                File.Replace(rollback,fullTarget,null);
+                directories.Revalidate();
+                if (!Equal(InspectHash(fullTarget,false),originalHash))
+                    throw new IOException("Rollback verification failed; journal preserved.");
+            }
+            else if (exact == State.Prepared || exact == State.RolledBackOrUnchanged)
+            {
+                if (exact == State.Prepared)
+                {
+                    if (!Equal(stageHash,nextHash) || rollbackHash != null)
+                        throw new InvalidDataException("Prepared transaction sidecars are inconsistent.");
+                    directories.Revalidate();
+                    File.Delete(stage);
+                }
+                if (!Equal(InspectHash(fullTarget,false),originalHash))
+                    throw new IOException("Original catalog verification failed; journal preserved.");
+            }
+            else
+                throw new InvalidDataException("Transaction state is not safely recoverable.");
+
+            directories.Revalidate();
+            if (File.Exists(journalPath)) File.Delete(journalPath);
+            directories.Revalidate();
+            if (File.Exists(journalPath))
+                throw new IOException("Journal cleanup did not complete.");
+            return state;
+        }
+    }
+
+    // Fixture-only recovery: legacy-format tests only; never called by the privileged entry point.
     // Caller owns the isolated directory; journal authenticity is not established.
     private static void RecoverFixture(string target, string version)
     {
