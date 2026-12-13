@@ -99,10 +99,9 @@ internal sealed class HandleRelativeNamespace : IDisposable
             if (!String.Equals(actualIdentity, expectedIdentity, StringComparison.OrdinalIgnoreCase))
                 throw new IOException("Source file identity changed before rename.");
 
-            // For a same-directory rename, the Windows file-system contract requires RootDirectory=NULL.
-            // The held directory handle pins this directory against rename/delete while the
-            // destination is expressed as its canonical absolute path.
-            byte[] name = System.Text.Encoding.Unicode.GetBytes(Path.Combine(directoryPath, destinationLeaf));
+            // For a same-directory rename, the Windows file-system contract requires
+            // RootDirectory=NULL and a simple destination leaf name. The source HANDLE
+            // anchors the object; the retained directory HANDLE prevents parent rename.
             int rootOffset = IntPtr.Size == 8 ? 8 : 4;
             int lengthOffset = rootOffset + IntPtr.Size;
             int nameOffset = lengthOffset + 4;
@@ -112,7 +111,7 @@ internal sealed class HandleRelativeNamespace : IDisposable
             {
                 for (int i = 0; i < total; i++) Marshal.WriteByte(buffer, i, 0);
                 // FILE_RENAME_INFO: ReplaceIfExists=FALSE, RootDirectory=NULL for same-directory rename;
-                // FileNameLength is in bytes, followed by the absolute UTF-16 destination path.
+                // FileNameLength is in bytes, followed by the simple UTF-16 destination leaf.
                 Marshal.WriteByte(buffer, 0, 0);
                 Marshal.WriteIntPtr(buffer, rootOffset, IntPtr.Zero);
                 Marshal.WriteInt32(buffer, lengthOffset, name.Length);
