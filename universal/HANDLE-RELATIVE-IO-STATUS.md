@@ -133,6 +133,14 @@ Added [WINDOWS-CLIENT-ACCEPTANCE.md](WINDOWS-CLIENT-ACCEPTANCE.md), a controlled
 - Added the response contract test to Windows 2022/2025 CI in commit `067e34fa259d17d729f76436ef9d57aa312cc453`. CI run is triggered by this commit.
 - The parser is not yet wired into the mock transport or GUI. Next make the mock server emit the frozen response shape, have the client validate correlation, and only then replace the current GUI diagnostic harness with a true non-privileged GUI-to-mock IPC client. Production helper remains disconnected.
 
+## Mock transport aligned to protocol-v1 response
+
+- Updated `MockNamedPipeServer` to emit the frozen five-field protocol-v1 response: version, correlated request ID, echoed operation, `not-ready` status, and `transaction-not-ready` diagnostic. The mock explicitly does not execute install/restore.
+- The same-user named-pipe round-trip now validates the received response using `HelperProtocolResponseContract.Parse`, including request correlation and operation echo, rather than accepting the former non-standard `mock-accepted` payload.
+- Updated `Test-MockNamedPipeTransport.ps1` to compile and link the strict response parser into the transport harness.
+- Commits: `23b5285e`, `7ad217ee`, `147eb25f`. Windows 2022/2025 CI run: https://github.com/coolboysalam/OrcaSlicer-Persian-Help/actions/runs/49104488748 (in progress at time of update).
+- This establishes a protocol-conforming non-privileged mock round-trip, not a production GUI-to-privileged-helper connection. The GUI diagnostic button invokes this isolated test harness. Production helper remains disconnected and Install/Restore/online Apply remain disabled.
+
 ## Next mandatory work
 
 1. Execute [WINDOWS-CLIENT-ACCEPTANCE.md](WINDOWS-CLIENT-ACCEPTANCE.md) on disposable Windows 10/11 VMs, including same-user UAC profile continuity and hard process-termination recovery. CI on Windows Server 2022/2025 is not a substitute for this client-OS validation.
