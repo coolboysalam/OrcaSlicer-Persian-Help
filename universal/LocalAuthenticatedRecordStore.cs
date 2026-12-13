@@ -1,4 +1,6 @@
 using System;
+using System.IO;
+using System.Security.Cryptography;
 
 // Narrow adapter joining the per-user DPAPI key store to the HMAC record codec.
 // It does not replace the legacy journal/commit-marker writers yet.
