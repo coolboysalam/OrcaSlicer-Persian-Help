@@ -91,6 +91,7 @@ internal static class HandleRelativeNamespaceTests
             string target = "catalog.mo";
             string original = "original catalog bytes";
             string next = "new verified catalog bytes";
+            bool injected = false;
             File.WriteAllText(Path.Combine(root, target), original);
             HandleRelativeCatalogTransaction.Execute(root, target, "2.5.3",
                 System.Text.Encoding.UTF8.GetBytes(next), TestRecord);
@@ -166,7 +167,7 @@ internal static class HandleRelativeNamespaceTests
             string crashRoot = Path.Combine(root, "crash-after-move");
             Directory.CreateDirectory(crashRoot);
             File.WriteAllText(Path.Combine(crashRoot, target), original);
-            bool injected = false;
+            injected = false;
             try
             {
                 HandleRelativeCatalogTransaction.Execute(crashRoot, target, "2.5.3",
