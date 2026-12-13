@@ -190,7 +190,7 @@ internal static class TransactionRecovery
             }
             File.WriteAllBytes(target,oldBytes);
             if (StartupRecoveryDecision.Evaluate(target,"2.5.3") != StartupRecoveryDecision.Action.NoRecoveryNeeded) throw new IOException("No-transaction startup decision failed.");
-            File.WriteAllBytes(target+".universal.journal",EncodeJournal("2.5.3",token,oldHash,newHash));
+            File.WriteAllBytes(target+".universal.journal",LocalAuthenticatedRecordStore.Create(null,"JOURNAL","2.5.3",token,oldHash,newHash));
             string stage = target+"."+token+".stage", rollback = target+"."+token+".rollback";
             if (Inspect(target,"2.5.3") != State.RolledBackOrUnchanged) throw new IOException("Unchanged inspection failed.");
             if (StartupRecoveryDecision.Evaluate(target,"2.5.3") != StartupRecoveryDecision.Action.OriginalIntactCleanupPending) throw new IOException("Unchanged startup decision failed.");
@@ -199,10 +199,10 @@ internal static class TransactionRecovery
             if (StartupRecoveryDecision.Evaluate(target,"2.5.3") != StartupRecoveryDecision.Action.RecoveryRequired) throw new IOException("Prepared startup decision failed.");
             File.Replace(stage,target,rollback);
             if (Inspect(target,"2.5.3") != State.Replaced) throw new IOException("Replaced inspection failed.");
-            CommitMarker.WriteDurable(target+".universal.commit","2.5.3",token,newHash);
+            File.WriteAllBytes(target+".universal.commit",LocalAuthenticatedRecordStore.Create(null,"COMMIT","2.5.3",token,oldHash,newHash));
             if (Inspect(target,"2.5.3") != State.Committed) throw new IOException("Committed inspection failed.");
             if (StartupRecoveryDecision.Evaluate(target,"2.5.3") != StartupRecoveryDecision.Action.CommittedCleanupPending) throw new IOException("Committed cleanup decision failed.");
-            CommitMarker.WriteDurable(target+".universal.commit","2.5.3",token,new string('F',64));
+            File.WriteAllBytes(target+".universal.commit",LocalAuthenticatedRecordStore.Create(null,"COMMIT","2.5.3",token,oldHash,new string('F',64)));
             if (Inspect(target,"2.5.3") != State.Ambiguous) throw new IOException("Invalid commit marker accepted.");
             if (StartupRecoveryDecision.Evaluate(target,"2.5.3") != StartupRecoveryDecision.Action.ManualReviewRequired) throw new IOException("Ambiguous startup decision failed.");
             File.Delete(target+".universal.commit");
@@ -211,6 +211,7 @@ internal static class TransactionRecovery
             File.WriteAllBytes(rollback,new byte[]{9});
             if (Inspect(target,"2.5.3") != State.Ambiguous) throw new IOException("Corrupt rollback accepted.");
             if (!File.Exists(rollback) || !File.Exists(target+".universal.journal")) throw new IOException("Inspection mutated files.");
+            File.WriteAllBytes(target+".universal.journal",EncodeJournal("2.5.3",token,oldHash,newHash));
             bool blocked = false;
             try { RecoverFixture(target,"2.5.3"); } catch (InvalidDataException) { blocked = true; }
             if (!blocked || !Equal(InspectHash(target,false),newHash) || !File.Exists(rollback) || !File.Exists(target+".universal.journal"))
