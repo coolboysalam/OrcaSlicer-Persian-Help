@@ -8,7 +8,7 @@ This is a provenance triage, not a legal opinion and not a license grant.
 
 ## Repository-wide observations
 
-- No root `LICENSE` file is present in the inspected tree.
+- A root `LICENSE` file is present in the current branch and declares GNU AGPL version 3. This establishes the repository's declared license text, but does not by itself prove the maintainer has relicensing authority over every upstream-derived or third-party component.
 - The root README describes the repository as an unofficial Persian tooltip/help package for OrcaSlicer, names Omid Taheri / coolboysalam as maintainer, and says upstream rights/licenses remain applicable.
 - The upstream OrcaSlicer README declares AGPL-3.0. Its translation/contribution guidance says translations should change `msgstr`, preserve placeholders/newlines, and follow the localization guide.
 - The repository contains two ZIP release packages, a 2.5.3 translation JSON whose `base` is 2.5.0, and a growing set of original-looking installer/GUI/native helper files.
@@ -55,7 +55,7 @@ The upstream project declares AGPL-3.0 and its translation instructions apply to
 Current result: NOT READY TO APPLY.
 
 Reasons:
-- No root OSI-approved license is present.
+- The root LICENSE declares AGPL-3.0, an OSI-approved license, but component-level scope, rights and compatibility for mixed upstream content have not been established.
 - The archives are mixed-content and have not been unpacked for provenance review.
 - Authorship and rights for all original and third-party components have not been established.
 - The repository's release provenance and code-signing policy still require review.
