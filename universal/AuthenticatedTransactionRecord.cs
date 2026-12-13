@@ -26,14 +26,14 @@ internal static class AuthenticatedTransactionRecord
         if (record == null || record.Length > 512 || record.Length == 0)
             throw new InvalidDataException("Invalid authenticated record size.");
         foreach (byte b in record) if (b > 127) throw new InvalidDataException("Invalid authenticated record encoding.");
-        string[] fields = Encoding.ASCII.GetString(record).Split('\\n');
+        string[] fields = Encoding.ASCII.GetString(record).Split('\n');
         if (fields.Length != 9 || fields[0] != "OPTA1" || fields[8] != "" ||
             (fields[1] != "JOURNAL" && fields[1] != "COMMIT") ||
-            !Regex.IsMatch(fields[2], @"\\A[0-9a-f]{32}\\z") ||
-            !Regex.IsMatch(fields[4], @"\\A[0-9a-f]{32}\\z") ||
-            !Regex.IsMatch(fields[5], @"\\A[0-9A-F]{64}\\z") ||
-            !Regex.IsMatch(fields[6], @"\\A[0-9A-F]{64}\\z") ||
-            !Regex.IsMatch(fields[7], @"\\A[0-9A-F]{64}\\z"))
+            !Regex.IsMatch(fields[2], @"\A[0-9a-f]{32}\z") ||
+            !Regex.IsMatch(fields[4], @"\A[0-9a-f]{32}\z") ||
+            !Regex.IsMatch(fields[5], @"\A[0-9A-F]{64}\z") ||
+            !Regex.IsMatch(fields[6], @"\A[0-9A-F]{64}\z") ||
+            !Regex.IsMatch(fields[7], @"\A[0-9A-F]{64}\z"))
             throw new InvalidDataException("Malformed authenticated transaction record.");
         return fields;
     }
