@@ -29,7 +29,7 @@ internal static class HandleRelativeCatalogTransaction
 
     internal static void Execute(string directory, string targetLeaf, string version,
         byte[] verifiedPayload,
-        Func<string, string, string, string, byte[]> recordFactory,
+        Func<string, string, string, string, string, byte[]> recordFactory,
         Action<string> fault = null)
     {
         if (String.IsNullOrWhiteSpace(directory)) throw new ArgumentException("Directory is required.");
@@ -80,7 +80,7 @@ internal static class HandleRelativeCatalogTransaction
             string rollbackLeaf = targetLeaf + "." + token + ".rollback";
             string commitLeaf = targetLeaf + "." + token + ".commit";
 
-            byte[] journal = recordFactory("JOURNAL", version, token, originalHash + "|" + nextHash);
+            byte[] journal = recordFactory("JOURNAL", version, token, originalHash, nextHash);
             if (journal == null || journal.Length == 0 || journal.Length > 1024)
                 throw new InvalidDataException("Authenticated journal record is invalid.");
             ns.CreateNewFile(journalLeaf, journal);
@@ -115,7 +115,7 @@ internal static class HandleRelativeCatalogTransaction
                 !String.Equals(Hash(ns.ReadFile(rollbackLeaf, MaximumCatalogBytes)), originalHash, StringComparison.OrdinalIgnoreCase))
                 throw new IOException("Rollback file identity or content mismatch.");
 
-            byte[] commit = recordFactory("COMMIT", version, token, originalHash + "|" + installedHash);
+            byte[] commit = recordFactory("COMMIT", version, token, originalHash, installedHash);
             if (commit == null || commit.Length == 0 || commit.Length > 1024)
                 throw new InvalidDataException("Authenticated commit record is invalid.");
             ns.CreateNewFile(commitLeaf, commit);
