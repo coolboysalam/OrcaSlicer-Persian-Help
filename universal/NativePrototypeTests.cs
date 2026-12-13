@@ -20,7 +20,7 @@ internal static class NativePrototypeTests
         if (args.Length == 2 && args[0] == "--crash-fixture")
         {
             string point = args[1];
-            if (Array.IndexOf(new[]{"after-backup","before-replace","after-replace","after-verification","before-final-cleanup","after-rollback-cleanup"},point)<0) return 2;
+            if (Array.IndexOf(new[]{"after-backup","before-replace","after-replace","after-verification","after-commit-marker","before-final-cleanup","after-rollback-cleanup"},point)<0) return 2;
             string target = Path.Combine(Environment.CurrentDirectory,"OrcaSlicer.mo");
             NativeCatalogTransaction.Execute(target,"2.5.3",Encoding.ASCII.GetBytes("translated"),false, checkpoint => {
                 if (checkpoint == point) System.Diagnostics.Process.GetCurrentProcess().Kill();
@@ -68,6 +68,14 @@ internal static class NativePrototypeTests
                 File.WriteAllBytes(target,original);
                 NativeCatalogTransaction.Execute(target,version,payload,false);
                 Check(System.Linq.Enumerable.SequenceEqual(File.ReadAllBytes(target),payload));
+                string commitPath = target + ".universal.commit";
+                Check(File.Exists(commitPath));
+                byte[] installedBytes = File.ReadAllBytes(target);
+                string installedHash;
+                using (var sha = SHA256.Create())
+                    installedHash = BitConverter.ToString(sha.ComputeHash(installedBytes)).Replace("-","");
+                string[] commitFields = CommitMarker.Decode(File.ReadAllBytes(commitPath));
+                Check(commitFields[1] == version && commitFields[3] == installedHash);
                 NativeCatalogTransaction.Execute(target,version,payload,false);
                 Check(System.Linq.Enumerable.SequenceEqual(File.ReadAllBytes(target+".universal-"+version+".previous"),original));
                 NativeCatalogTransaction.Execute(target,version,null,true);
