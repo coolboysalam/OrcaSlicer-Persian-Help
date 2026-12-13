@@ -16,6 +16,8 @@ try {
     $created = $true
     & $exe '--cross-user-prepare' $shared
     if ($LASTEXITCODE -ne 0) { throw 'Current-user DPAPI fixture preparation failed.' }
+    & $exe '--same-user-probe' $shared
+    if ($LASTEXITCODE -ne 0) { throw 'Same-user DPAPI restart persistence failed.' }
     $credential = New-Object System.Management.Automation.PSCredential($user,$password)
     $arguments = '--cross-user-probe "' + $shared + '"'
     $process = Start-Process -FilePath $exe -ArgumentList $arguments -Credential $credential -LoadUserProfile -WindowStyle Hidden -Wait -PassThru
