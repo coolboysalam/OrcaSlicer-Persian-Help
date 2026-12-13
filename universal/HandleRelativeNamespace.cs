@@ -343,6 +343,10 @@ internal sealed class HandleRelativeNamespace : IDisposable
                 throw new IOException("Handle-relative create returned an invalid handle (NTSTATUS 0x" +
                     status.ToString("X8") + ", IO_STATUS 0x" + ioStatus.Status.ToInt64().ToString("X") +
                     ", null=" + (handle == null).ToString() + ").");
+            if (handle == null || handle.IsInvalid || handle.IsClosed)
+                throw new IOException("NtCreateFile returned invalid SafeFileHandle: status=0x" +
+                    status.ToString("X8") + ", ioStatus=0x" + ioStatus.Status.ToInt64().ToString("X") +
+                    ", handle=" + (handle == null ? "<null>" : handle.DangerousGetHandle().ToString()) + ".");
             try { HardLinkValidator.RequireSingleLink(handle); return handle; }
             catch { handle.Dispose(); throw; }
         }
