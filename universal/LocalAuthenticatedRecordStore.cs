@@ -24,6 +24,7 @@ internal static class LocalAuthenticatedRecordStore
                     token,originalHash,targetHash,key.Secret);
         }
         catch (FileNotFoundException) { return false; }
+        catch (UnauthorizedAccessException) { return false; }
         catch (CryptographicException) { return false; }
     }
 }
