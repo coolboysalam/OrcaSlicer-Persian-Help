@@ -74,11 +74,13 @@ internal sealed class MockNamedPipeServer
             if (!_replay.TryAccept(request.Nonce))
                 throw new UnauthorizedAccessException("Mock pipe rejected a replayed nonce.");
 
-            var response = new MockPipeResponse
+            // JavaScriptSerializer serializes public dictionary entries reliably;
+            // the internal DTO type above is intentionally not used for wire output.
+            var response = new Dictionary<string, object>(StringComparer.Ordinal)
             {
-                RequestId = request.RequestId.ToString("D"),
-                Status = "mock-accepted",
-                ProtocolVersion = HelperProtocolContract.CurrentVersion
+                { "requestId", request.RequestId.ToString("D") },
+                { "status", "mock-accepted" },
+                { "protocolVersion", HelperProtocolContract.CurrentVersion }
             };
             var serializer = new JavaScriptSerializer();
             WriteFrame(server, serializer.Serialize(response));
