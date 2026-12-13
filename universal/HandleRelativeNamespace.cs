@@ -24,6 +24,7 @@ internal sealed class HandleRelativeNamespace : IDisposable
     private const uint FileWriteData = 0x00000002;
     private const uint FileAttributesNormal = 0x00000080;
     private const uint FileCreate = 2;
+    private const uint FileOpenIf = 3;
     private const uint OpenExisting = 3;
     private const uint OpenReparsePoint = 0x00200000;
     private const uint BackupSemantics = 0x02000000;
@@ -137,6 +138,16 @@ internal sealed class HandleRelativeNamespace : IDisposable
             return HardLinkValidator.RequireSingleLink(handle);
     }
 
+
+    internal SafeFileHandle AcquireExclusiveLock(string leaf)
+    {
+        ValidateLeaf(leaf);
+        RevalidateDirectories();
+        SafeFileHandle handle = CreateRelativeFile(destinationDirectoryHandle, leaf,
+            ReadData | FileWriteData | DeleteAccess | ReadAttributes | Synchronize, 0, FileOpenIf);
+        RevalidateDirectories();
+        return handle;
+    }
 
     internal string CreateNewFile(string leaf, byte[] content)
     {
