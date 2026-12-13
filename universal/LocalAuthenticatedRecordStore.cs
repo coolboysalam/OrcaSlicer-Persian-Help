@@ -15,7 +15,7 @@ internal static class LocalAuthenticatedRecordStore
     internal static bool Verify(string root, byte[] record, string recordType, string version,
         string token, string originalHash, string targetHash)
     {
-        using (LocalTransactionKey key = LocalTransactionKeyStore.LoadOrCreate(root))
+        using (LocalTransactionKey key = LocalTransactionKeyStore.LoadExisting(root))
             return AuthenticatedTransactionRecord.Verify(record,recordType,key.KeyId,version,
                 token,originalHash,targetHash,key.Secret);
     }
