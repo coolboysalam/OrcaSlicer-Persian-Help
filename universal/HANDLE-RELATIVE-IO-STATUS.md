@@ -22,6 +22,8 @@ Status: EXPERIMENTAL / NOT PRODUCTION-AUTHORIZED. The native rename and delete p
 - Includes an experimental `HandleRelativeCatalogTransaction` that performs backup verification/creation, authenticated-record callback writes, stage creation, original-to-rollback rename, stage-to-target rename, target hash verification, per-token commit creation, and identity-checked cleanup using only relative namespace operations.
 - Includes a strict pure crash-state classifier, including journal-before-stage, original-moved, target-removed-for-rollback, replaced-before-commit, and committed-cleanup states.
 - Includes an experimental `HandleRelativeCatalogRecovery` that authenticates journal/commit records through an injected verifier and recovers journaled-no-stage, prepared, original-moved, target-removed, replaced-uncommitted, and committed-cleanup states using only relative operations.
+- Adds `LocalAuthenticatedTransactionAdapter`, which binds the transaction and recovery engines to `LocalAuthenticatedRecordStore` using the current Windows user's LocalAppData DPAPI key store. The catalog directory is never used as the key-store location.
+- Adds real Windows DPAPI integration tests: key creation/reload, HMAC record verification, wrong-token rejection, tamper rejection, interrupted prepared-state recovery, successful install, and clean-state idempotency.
 - Includes isolated tests for relative create-new and collision refusal, flush/read-back, exclusive lock contention and release, cross-directory rename, destination collision/no-replace, wrong identity, traversal, hard links, reparse points where symlink creation is permitted, deletion, and preventing parent-directory rename while handles are retained.
 - Includes transaction tests for successful install, interrupted backup-pair repair, and fault injection after journal creation, stage flush, original-to-rollback rename, stage-to-target rename, commit-record creation, rollback cleanup, and journal cleanup.
 - Includes authenticated HMAC test records and recovery tests for each recoverable state, including a second interruption after deleting an uncommitted target and idempotent restart.
@@ -40,15 +42,16 @@ The Win32 absolute-path form also succeeded, but it does not provide the same di
 - Isolated namespace tests: passed after the relative `NtOpenFile` hardening, including identity mismatch, destination collision, parent-directory pinning, hard-link rejection, and symlink rejection where the runner permits symlink creation.
 - Windows Server 2022 CI: passed.
 - Windows Server 2025 CI: passed.
-- Combined latest matrix run (including same-handle content validation, authenticated recovery, and crash-boundary tests): https://github.com/coolboysalam/OrcaSlicer-Persian-Help/actions/runs/49089716045
-- Both Windows Server 2022 and 2025 runners passed the create/read/lock, same-handle mutation validation, transaction, authenticated recovery, crash-boundary, and namespace harness.
+- Previous native transaction/recovery matrix: https://github.com/coolboysalam/OrcaSlicer-Persian-Help/actions/runs/49089716045
+- Latest DPAPI-backed adapter matrix (Windows Server 2022 and 2025): https://github.com/coolboysalam/OrcaSlicer-Persian-Help/actions/runs/49090319288
+- Both Windows Server 2022 and 2025 runners passed the create/read/lock, same-handle mutation validation, transaction, authenticated recovery, DPAPI-backed adapter, crash-boundary, and namespace harness.
 - Both runners compiled the harness, passed the Win32/native parameter diagnostic, and passed the isolated namespace tests.
 
 ## Important limitations
 
 - `NtSetInformationFile` is a Native API exported by `ntdll.dll`; it is not the ordinary documented Win32 application API. Its user-mode compatibility must be treated as a platform dependency and tested on the actual supported Windows client versions. Do not silently fall back to path-based mutation if the call fails.
 - Both `HandleRelativeCatalogTransaction` and `HandleRelativeCatalogRecovery` are isolated prototypes, not yet integrated into `NativeCatalogTransaction` or `PrivilegedHelper`.
-- CI uses a fixed test-only HMAC key to exercise the record codec and recovery verifier. Production must inject `LocalAuthenticatedRecordStore.Create` and `LocalAuthenticatedRecordStore.Verify`, backed by the DPAPI-protected local key, and independently verify the release manifest. The test key is not a production credential.
+- The isolated engine tests still use a fixed test-only HMAC key. A separate integration test now exercises the actual DPAPI-backed adapter and its default LocalAppData key store. This proves same-user persistence and HMAC verification on the CI runners, but not cross-user isolation, key-store ACL attack resistance, or elevated-helper profile behavior.
 - Fault injection throws at durable boundaries; it is not a substitute for hard process termination, VM power-cut, or filesystem crash testing.
 - The existing transaction still uses path-based `File.Replace`, `File.Delete`, and path reopens. It is not safe to activate for elevated writes.
 - `PrivilegedHelper.Main` intentionally returns `NotReady (50)`. Keep Install and Restore disabled.
@@ -56,8 +59,8 @@ The Win32 absolute-path form also succeeded, but it does not provide the same di
 
 ## Next mandatory work
 
-1. Complete Windows client compatibility testing (Windows 10 and 11 disposable VMs) for the Native API calls and filesystem behavior.
-2. Integrate the authenticated recovery/transaction adapters with the actual installer only after ACL, ownership, manifest-pin, and client-Windows compatibility reviews.
-3. Add transaction recovery tests for process termination after each namespace mutation and preserve evidence on ambiguous states.
-4. Integrate only after the transaction and ACL boundary are independently reviewed; keep helper fail-closed until then.
+1. Harden and independently review the DPAPI key-store ACL, owner, reparse-point, hard-link, and same-user tampering assumptions; run the existing cross-user isolation test.
+2. Complete Windows client compatibility testing (Windows 10 and 11 disposable VMs) for the Native API calls, DPAPI profile loading, and filesystem behavior.
+3. Integrate the authenticated adapter with the actual installer only after ACL, ownership, manifest-pin, and client-Windows compatibility reviews.
+4. Add hard process-termination and VM power-loss tests after every namespace mutation; preserve evidence on ambiguous states.
 5. Complete signing, trusted-manifest pinning, and the production release gate.
