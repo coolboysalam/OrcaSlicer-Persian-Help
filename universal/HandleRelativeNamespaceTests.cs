@@ -55,7 +55,7 @@ internal static class HandleRelativeNamespaceTests
         expect(HandleRelativeTransactionState.Classify(original,next,null,null,original,true,false,false),
             HandleRelativeTransactionState.State.Ambiguous,"missing stage after original moved");
         expect(HandleRelativeTransactionState.Classify(original,next,original,null,null,true,false,false),
-            HandleRelativeTransactionState.State.Ambiguous,"journal without stage");
+            HandleRelativeTransactionState.State.JournaledNoStage,"journal without stage");
         expect(HandleRelativeTransactionState.Classify(original,original,original,null,null,false,false,false),
             HandleRelativeTransactionState.State.Ambiguous,"identical original and next");
         Console.WriteLine("HANDLE_RELATIVE_TRANSACTION_STATE_TESTS_PASS");
