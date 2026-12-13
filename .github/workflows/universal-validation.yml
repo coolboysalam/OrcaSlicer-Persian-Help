@@ -176,6 +176,11 @@ jobs:
           }
           python universal/release_inventory.py $inventoryRoot universal/release-inventory.json
           if ($LASTEXITCODE) { throw 'Preview inventory failed' }
+      - name: Verify preview artifact hashes and release gates
+        shell: pwsh
+        run: |
+          $inventoryRoot = Join-Path $env:RUNNER_TEMP preview-inventory
+          ./universal/Verify-PreviewArtifact.ps1 -InventoryPath universal/release-inventory.json -ArtifactRoot $inventoryRoot
       - uses: actions/upload-artifact@v4
         with:
           name: universal-beta6-prototype
