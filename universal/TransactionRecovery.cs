@@ -4,7 +4,7 @@ using System.Security.Cryptography;
 
 internal static class TransactionRecovery
 {
-    internal enum State { NotStarted, Prepared, Replaced, RolledBackOrUnchanged, Ambiguous }
+    internal enum State { NotStarted, Prepared, Replaced, Committed, RolledBackOrUnchanged, Ambiguous }
     private static bool ValidHash(string hash)
     {
         return hash != null && System.Text.RegularExpressions.Regex.IsMatch(hash, @"\A[0-9a-fA-F]{64}\z");
@@ -76,7 +76,17 @@ internal static class TransactionRecovery
                     fields = DecodeJournal(journal.ReadVerified(256));
                 if (fields[1] != version) return State.Ambiguous;
                 string prefix = target + "." + fields[2];
-                return Classify(fields[3], fields[4], InspectHash(target,false),
+                string targetHash = InspectHash(target,false);
+                string markerPath = target + ".universal.commit";
+                if (File.Exists(markerPath))
+                {
+                    byte[] markerBytes;
+                    using (var marker = new VerifiedReadHandle(markerPath))
+                        markerBytes = marker.ReadVerified(256);
+                    CommitMarker.State markerState = CommitMarker.Classify(markerBytes, fields[1], fields[2], targetHash);
+                    return markerState == CommitMarker.State.Committed ? State.Committed : State.Ambiguous;
+                }
+                return Classify(fields[3], fields[4], targetHash,
                     InspectHash(prefix + ".stage",true), InspectHash(prefix + ".rollback",true));
             }
         }
@@ -154,6 +164,12 @@ internal static class TransactionRecovery
             if (Inspect(target,"2.5.3") != State.Prepared) throw new IOException("Prepared inspection failed.");
             File.Replace(stage,target,rollback);
             if (Inspect(target,"2.5.3") != State.Replaced) throw new IOException("Replaced inspection failed.");
+            CommitMarker.WriteDurable(target+".universal.commit","2.5.3",token,newHash);
+            if (Inspect(target,"2.5.3") != State.Committed) throw new IOException("Committed inspection failed.");
+            CommitMarker.WriteDurable(target+".universal.commit","2.5.3",token,new string('F',64));
+            if (Inspect(target,"2.5.3") != State.Ambiguous) throw new IOException("Invalid commit marker accepted.");
+            File.Delete(target+".universal.commit");
+            if (Inspect(target,"2.5.3") != State.Replaced) throw new IOException("Pre-commit state not recognized.");
             if (Inspect(target,"2.5.2") != State.Ambiguous) throw new IOException("Version mismatch accepted.");
             File.WriteAllBytes(rollback,new byte[]{9});
             if (Inspect(target,"2.5.3") != State.Ambiguous) throw new IOException("Corrupt rollback accepted.");
