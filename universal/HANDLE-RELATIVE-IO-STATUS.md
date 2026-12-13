@@ -126,6 +126,13 @@ Added [WINDOWS-CLIENT-ACCEPTANCE.md](WINDOWS-CLIENT-ACCEPTANCE.md), a controlled
 - Commit: `751606a0d9f87d0eed50e0ea5d14b040d8172501`.
 - This is a frozen design contract only. The existing mock transport response is explicitly not yet a conforming protocol-v1 response. Next implement a strict response parser and positive/negative contract tests; keep the GUI bridge diagnostic-only and production helper disconnected.
 
+## Strict response contract implementation
+
+- Implemented `HelperProtocolResponseContract.cs` against the frozen protocol-v1 response schema. It validates exact fields, protocol version, request-ID correlation, operation echo, status allowlist, and diagnostic-code allowlist. It reuses the strict flat-object scanner to reject duplicate properties (including escaped aliases), nested values, and trailing data.
+- Added `HelperProtocolResponseContractTests.cs` and `Test-HelperProtocolResponseContract.ps1`. Negative cases cover malformed JSON, missing/extra/duplicate fields, wrong version, mismatched request ID/operation, unknown status/diagnostic code, free-form diagnostic text, and oversized messages.
+- Added the response contract test to Windows 2022/2025 CI in commit `067e34fa259d17d729f76436ef9d57aa312cc453`. CI run is triggered by this commit.
+- The parser is not yet wired into the mock transport or GUI. Next make the mock server emit the frozen response shape, have the client validate correlation, and only then replace the current GUI diagnostic harness with a true non-privileged GUI-to-mock IPC client. Production helper remains disconnected.
+
 ## Next mandatory work
 
 1. Execute [WINDOWS-CLIENT-ACCEPTANCE.md](WINDOWS-CLIENT-ACCEPTANCE.md) on disposable Windows 10/11 VMs, including same-user UAC profile continuity and hard process-termination recovery. CI on Windows Server 2022/2025 is not a substitute for this client-OS validation.
