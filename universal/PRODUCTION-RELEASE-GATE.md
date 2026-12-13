@@ -5,7 +5,7 @@ Status: BLOCKED — prototype only. Do not enable privileged install or restore.
 ## Verified current source conditions
 
 - `PrivilegedHelper.Main` validates the command and administrator token, then returns `NotReady (50)`. No privileged catalog write is enabled.
-- An isolated `LocalAuthenticatedTransactionAdapter` now connects the handle-relative transaction/recovery prototypes to a DPAPI CurrentUser key in LocalAppData. Its CI integration tests pass on Windows Server 2022 and 2025, including key owner/DACL and hard-link checks. It is not called by `PrivilegedHelper` and does not authorize an elevated write.
+- An isolated `LocalAuthenticatedTransactionAdapter` now connects the handle-relative transaction/recovery prototypes to a DPAPI CurrentUser key in LocalAppData. Its CI integration tests pass on Windows Server 2022 and 2025, including key owner/DACL, ACL-tamper, hard-link, and cross-Windows-user DPAPI isolation checks. It is not called by `PrivilegedHelper` and does not authorize an elevated write.
 - The key-store currently assumes the elevated helper runs under the same Windows user profile as the GUI. A run-as-different-user flow is not supported or validated.
 - `HelperLaunchPolicy.ApprovedHelperSha256` is empty; helper launch authorization must fail closed.
 - `TrustedManifestResolver.ProductionManifestSha256` is empty; production manifest resolution must fail closed.
