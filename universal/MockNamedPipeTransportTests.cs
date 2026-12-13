@@ -99,12 +99,44 @@ internal sealed class MockNamedPipeServer
 
     internal static void SendAndReceive(string pipeName, string requestJson, out string responseJson)
     {
+        SendAndReceive(pipeName, requestJson, 5000, CancellationToken.None, out responseJson);
+    }
+
+    internal static void SendAndReceive(string pipeName, string requestJson, int timeoutMilliseconds,
+        CancellationToken cancellationToken, out string responseJson)
+    {
+        if (timeoutMilliseconds < 1 || timeoutMilliseconds > 120000)
+            throw new ArgumentOutOfRangeException("timeoutMilliseconds");
+
         using (var client = new NamedPipeClientStream(".", pipeName, PipeDirection.InOut, PipeOptions.None))
+        using (cancellationToken.Register(delegate { try { client.Dispose(); } catch { } }))
         {
-            client.Connect(5000);
+            cancellationToken.ThrowIfCancellationRequested();
+            client.Connect(Math.Min(timeoutMilliseconds, 5000));
             WriteFrame(client, requestJson);
-            responseJson = ReadFrame(client);
+
+            var readTask = System.Threading.Tasks.Task.Factory.StartNew(
+                delegate { return ReadFrame(client); },
+                CancellationToken.None,
+                System.Threading.Tasks.TaskCreationOptions.LongRunning,
+                System.Threading.Tasks.TaskScheduler.Default);
+
+            if (!readTask.Wait(timeoutMilliseconds))
+            {
+                try { client.Dispose(); } catch { }
+                throw new TimeoutException("Timed out waiting for mock pipe response.");
+            }
+            cancellationToken.ThrowIfCancellationRequested();
+            responseJson = readTask.GetAwaiter().GetResult();
         }
+    }
+
+    internal static HelperProtocolResponse SendAndReceiveValidated(string pipeName, string requestJson,
+        Guid expectedRequestId, string expectedOperation, int timeoutMilliseconds, CancellationToken cancellationToken)
+    {
+        string response;
+        SendAndReceive(pipeName, requestJson, timeoutMilliseconds, cancellationToken, out response);
+        return HelperProtocolResponseContract.Parse(response, expectedRequestId, expectedOperation);
     }
 
     internal static string ReadFrame(Stream stream)
