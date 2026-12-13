@@ -27,8 +27,21 @@ try {
     if ($process.ExitCode -ne 0) { throw "Elevated diagnostic exited with code $($process.ExitCode)." }
     if (-not (Test-Path -LiteralPath $elevated)) { throw 'Elevated diagnostic did not produce its result.' }
 
-    $before = ConvertFrom-StringData (Get-Content -LiteralPath $baseline -Raw)
-    $after = ConvertFrom-StringData (Get-Content -LiteralPath $elevated -Raw)
+    function Read-ProbeReport([string]$Path) {
+        $values = @{}
+        foreach ($line in Get-Content -LiteralPath $Path) {
+            $separator = $line.IndexOf('=')
+            if ($separator -le 0) { throw "Invalid diagnostic report line in $Path" }
+            $name = $line.Substring(0, $separator)
+            $value = $line.Substring($separator + 1)
+            $values[$name] = $value
+        }
+        return $values
+    }
+    # Do not use ConvertFrom-StringData: it treats backslashes in Windows paths
+    # as escape sequences (for example, \U in C:\Users).
+    $before = Read-ProbeReport $baseline
+    $after = Read-ProbeReport $elevated
     foreach ($field in @('UserSid','UserProfile','LocalAppData','KeyId')) {
         if ([string]::IsNullOrWhiteSpace($before[$field]) -or
             -not [string]::Equals($before[$field], $after[$field], [StringComparison]::OrdinalIgnoreCase)) {
