@@ -12,6 +12,7 @@ internal static class HandleRelativeTransactionState
         JournaledNoStage,
         Prepared,
         OriginalMoved,
+        TargetRemovedForRollback,
         ReplacedNotCommitted,
         CommittedCleanupPending,
         CommittedClean,
@@ -67,6 +68,10 @@ internal static class HandleRelativeTransactionState
         if (!commitPresent && !commitValid &&
             targetHash == null && Same(stageHash, nextHash) && Same(rollbackHash, originalHash))
             return State.OriginalMoved;
+
+        if (!commitPresent && !commitValid &&
+            targetHash == null && stageHash == null && Same(rollbackHash, originalHash))
+            return State.TargetRemovedForRollback;
 
         if (!commitPresent && !commitValid &&
             Same(targetHash, nextHash) && stageHash == null && Same(rollbackHash, originalHash))
