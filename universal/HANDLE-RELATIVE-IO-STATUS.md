@@ -79,7 +79,7 @@ Added [WINDOWS-CLIENT-ACCEPTANCE.md](WINDOWS-CLIENT-ACCEPTANCE.md), a controlled
 - Added [HelperProtocolContract.cs](HelperProtocolContract.cs): a versioned, bounded, flat JSON request schema with fixed operation and installation-selector allowlists, GUID request ID, 256-bit nonce syntax, product-version validation, and SHA-256 digest validation.
 - The parser rejects unknown/missing fields, nested values, duplicate keys (including escaped aliases), malformed JSON, unsupported protocol versions, invalid identifiers, invalid nonce/digest, arbitrary paths, and oversized messages.
 - Added [HelperProtocolContractTests.cs](HelperProtocolContractTests.cs) and [Test-HelperProtocolContract.ps1](Test-HelperProtocolContract.ps1) for positive and negative tests. The script compiles and runs a non-elevated local test executable.
-- Added the protocol contract test step to Windows Server 2022/2025 CI. Latest run: https://github.com/coolboysalam/OrcaSlicer-Persian-Help/actions/runs/49096235839 (pending at the time this status was written).
+- Added the protocol contract test step to Windows Server 2022/2025 CI. Latest run passed on both Windows Server 2022 and 2025, including the strict protocol-contract step: https://github.com/coolboysalam/OrcaSlicer-Persian-Help/actions/runs/49096235839. Each runner reported 13 protocol-contract cases passed and 0 failed.
 - This is schema validation only, not authenticated IPC. It does not implement a named pipe, nonce replay cache, client-token inspection, signer validation, helper launch, or privileged operation. Those remain separate mandatory gates.
 
 ## Next mandatory work
