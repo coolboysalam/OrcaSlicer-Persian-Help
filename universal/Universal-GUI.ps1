@@ -137,6 +137,10 @@ function Assert-CatalogWritable([string]$dir) {
     }
 }
 function Invoke-Catalog([bool]$restore) {
+    # Legacy path-based install/restore is intentionally blocked. The
+    # privileged helper is not production-approved and must remain fail-closed.
+    Write-InstallerLog "BLOCKED: legacy catalog operation is disabled pending signed helper integration."
+    return
     try {
         if ($list.SelectedIndex -lt 0) { throw 'Select an installation / یک نصب را انتخاب کنید' }
         $d = $script:found[$list.SelectedIndex]
@@ -229,6 +233,10 @@ function Update-ActionButtons {
             "OrcaSlicer $($selected.Version) | $($info.State) | Backup: $($info.BackupState)`r`n$details | Installed: $release"
         }
     }
+    # Hard release gate: do not expose legacy direct-write or online-apply actions.
+    $buttons.install.Enabled = $false
+    $buttons.restore.Enabled = $false
+    $buttons.updates.Enabled = $false
 }
 $list.Add_SelectedIndexChanged({ Update-ActionButtons })
 Update-ActionButtons
@@ -247,6 +255,8 @@ $buttons.browse.Add_Click({
 $buttons.install.Add_Click({ Invoke-Catalog $false })
 $buttons.restore.Add_Click({ Invoke-Catalog $true })
 $buttons.updates.Add_Click({
+    Write-InstallerLog "BLOCKED: online apply is disabled pending signed update verification."
+    return
     try {
         if ($list.SelectedIndex -lt 0) { throw 'Select an installation / یک نصب را انتخاب کنید' }
         $d = $script:found[$list.SelectedIndex]
@@ -269,6 +279,10 @@ if ($SelfTest) {
     $lang.SelectedIndex = 0
     Set-Language
     if ($buttons.install.Text -ne 'Install') { throw 'English language test failed' }
+    Update-ActionButtons
+    if ($buttons.install.Enabled -or $buttons.restore.Enabled -or $buttons.updates.Enabled) {
+        throw 'Release gate failed: legacy install, restore, or online apply became enabled.'
+    }
     # Exercise the GUI result presentation only; never launch an elevated helper here.
     . "$PSScriptRoot/HelperCommunication.ps1"
     foreach ($language in @('en','fa')) {
