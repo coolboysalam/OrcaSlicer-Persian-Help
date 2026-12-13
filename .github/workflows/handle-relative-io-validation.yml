@@ -1,0 +1,30 @@
+name: Handle-relative namespace prototype validation
+on:
+  push:
+    branches: [step-7-42-handle-relative-io]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  windows-prototype:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compile isolated test harness
+        shell: pwsh
+        run: |
+          $csc = "$env:WINDIR/Microsoft.NET/Framework64/v4.0.30319/csc.exe"
+          $root = Join-Path $env:GITHUB_WORKSPACE "universal"
+          $exe = Join-Path $env:RUNNER_TEMP "HandleRelativeNamespaceTests.exe"
+          $sources = @(
+            (Join-Path $root "HardLinkValidator.cs"),
+            (Join-Path $root "HandleRelativeNamespace.cs"),
+            (Join-Path $root "HandleRelativeNamespaceTests.cs")
+          )
+          & $csc /nologo /target:exe /platform:x64 /main:HandleRelativeNamespaceTests "/out:$exe" @sources
+          if ($LASTEXITCODE) { throw "Handle-relative prototype compilation failed" }
+      - name: Run namespace safety tests
+        shell: pwsh
+        run: |
+          & "$env:RUNNER_TEMP/HandleRelativeNamespaceTests.exe"
+          if ($LASTEXITCODE) { throw "Handle-relative namespace tests failed" }
