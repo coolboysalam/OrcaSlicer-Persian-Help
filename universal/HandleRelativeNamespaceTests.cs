@@ -383,8 +383,63 @@ internal static class HandleRelativeNamespaceTests
         finally { try { Directory.Delete(root, true); } catch { } }
     }
 
-    private static int Main()
+
+    private static int RunDpapiProbe(string[] args)
     {
+        if (args == null || args.Length == 0) return -1;
+        if (args.Length != 2) return 2;
+        string shared = Path.GetFullPath(args[1]);
+        string fixture = Path.Combine(shared, "current-user-key.dpapi");
+        byte[] entropy = System.Text.Encoding.UTF8.GetBytes("OrcaSlicerPersianHelp|LocalTransactionKey|v1");
+        if (args[0] == "--cross-user-prepare")
+        {
+            using (var key = LocalTransactionKeyStore.LoadOrCreate(null)) { }
+            string root = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                "OrcaSlicerPersianHelp", "Security");
+            File.Copy(Path.Combine(root, "transaction-key.dpapi"), fixture, true);
+            return 0;
+        }
+        if (args[0] == "--same-user-probe")
+        {
+            using (var key = LocalTransactionKeyStore.LoadExisting(null))
+            {
+                byte[] protectedBytes = File.ReadAllBytes(fixture);
+                byte[] secret = ProtectedData.Unprotect(protectedBytes, entropy, DataProtectionScope.CurrentUser);
+                try
+                {
+                    using (var sha = SHA256.Create())
+                    {
+                        string id = BitConverter.ToString(sha.ComputeHash(secret), 0, 16).Replace("-", "").ToLowerInvariant();
+                        if (!String.Equals(id, key.KeyId, StringComparison.Ordinal)) return 3;
+                    }
+                }
+                finally
+                {
+                    Array.Clear(protectedBytes, 0, protectedBytes.Length);
+                    Array.Clear(secret, 0, secret.Length);
+                }
+            }
+            return 0;
+        }
+        if (args[0] == "--cross-user-probe")
+        {
+            byte[] protectedBytes = File.ReadAllBytes(fixture);
+            try
+            {
+                byte[] secret = ProtectedData.Unprotect(protectedBytes, entropy, DataProtectionScope.CurrentUser);
+                Array.Clear(secret, 0, secret.Length);
+                return 4;
+            }
+            catch (CryptographicException) { return 0; }
+            finally { Array.Clear(protectedBytes, 0, protectedBytes.Length); }
+        }
+        return -1;
+    }
+
+    private static int Main(string[] args)
+    {
+        int probe = RunDpapiProbe(args);
+        if (probe >= 0) return probe;
         TestTransactionStates();
         TestHandleRelativeTransaction();
         TestLocalDpapiAdapter();
