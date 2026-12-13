@@ -45,6 +45,14 @@ internal static class HandleRelativeNamespaceTests
                 MustReject(() => Directory.Move(destinationDir, destinationDir + ".moved"),
                     "destination directory rename while handle is retained");
                 Check(Directory.Exists(destinationDir), "Retained destination directory moved.");
+                using (var firstLock = ns.AcquireExclusiveLock("transaction.lock"))
+                {
+                    MustReject(() => { using (var secondLock = ns.AcquireExclusiveLock("transaction.lock")) { } },
+                        "concurrent transaction lock");
+                }
+                using (var reacquiredLock = ns.AcquireExclusiveLock("transaction.lock"))
+                    Check(!reacquiredLock.IsInvalid, "Transaction lock was not released.");
+
                 byte[] stagedBytes = System.Text.Encoding.UTF8.GetBytes("relative-create-write-flush-read");
                 string stagedIdentity = ns.CreateNewFile("stage.tmp", stagedBytes);
                 Check(stagedIdentity == ns.GetIdentity("stage.tmp"), "Created file identity mismatch.");
