@@ -150,6 +150,13 @@ Added [WINDOWS-CLIENT-ACCEPTANCE.md](WINDOWS-CLIENT-ACCEPTANCE.md), a controlled
 - Commits: `6beab6b0`, `3546d666`, `562df30a`. Windows 2022/2025 CI: https://github.com/coolboysalam/OrcaSlicer-Persian-Help/actions/runs/49105091450 (in progress at time of update). An earlier run failed because the transport test compiler command did not link the response parser; the runner was corrected in `147eb25f`, and the subsequent full workflow passed before these timeout/cancellation additions.
 - These are still mock-only tests. No production helper is launched and no installation or restore is performed.
 
+## Latest mock transport acceptance — 2026-12-13
+
+- Maintainer ran `Test-MockNamedPipeTransport.ps1` on the Windows workstation after commit `7d98a3c7001a7ab89b80c7d5caaeaf0a52f3c309`: **14 passed, 0 failed**.
+- The passing set includes frame validation, invalid UTF-8, fragmentation, nonce replay guard, bounded response timeout, response cancellation, live mismatched-request-ID rejection, same-user round-trip, restricted DACL, and client SID verification.
+- GitHub Actions run `49105549834` passed on both Windows Server 2022 and 2025.
+- This closes the current mock transport test task. Do not add more transport edge-case tests unless a concrete defect is reported. Return focus to the release candidate scope; production Install/Restore remains blocked by `PRODUCTION-RELEASE-GATE.md`.
+
 ## Next mandatory work
 
 1. Execute [WINDOWS-CLIENT-ACCEPTANCE.md](WINDOWS-CLIENT-ACCEPTANCE.md) on disposable Windows 10/11 VMs, including same-user UAC profile continuity and hard process-termination recovery. CI on Windows Server 2022/2025 is not a substitute for this client-OS validation.
