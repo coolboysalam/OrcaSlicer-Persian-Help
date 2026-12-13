@@ -65,12 +65,12 @@ jobs:
             if ($errors.Count) { throw ("PowerShell syntax failed for " + $file + ": " + ($errors | Out-String)) }
           }
           $gui = Get-Content (Join-Path $env:GITHUB_WORKSPACE "universal/Universal-GUI.ps1") -Raw
-          if ($gui -notmatch "\$buttons\.mock\.Add_Click" -or $gui -notmatch "Invoke-MockHelperGuiTest\.ps1") {
+          if ($gui -notmatch '\$buttons\.mock\.Add_Click' -or $gui -notmatch 'Invoke-MockHelperGuiTest\.ps1') {
             throw "Bilingual GUI mock-helper action is not wired."
           }
-          if ($gui -notmatch "\$buttons\.install\.Enabled = \$false" -or
-              $gui -notmatch "\$buttons\.restore\.Enabled = \$false" -or
-              $gui -notmatch "\$buttons\.updates\.Enabled = \$false") {
+          if ($gui -notmatch '\$buttons\.install\.Enabled = \$false' -or
+              $gui -notmatch '\$buttons\.restore\.Enabled = \$false' -or
+              $gui -notmatch '\$buttons\.updates\.Enabled = \$false') {
             throw "Production install/restore/update release gate was changed."
           }
       - name: Run GUI mock-helper communication bridge
