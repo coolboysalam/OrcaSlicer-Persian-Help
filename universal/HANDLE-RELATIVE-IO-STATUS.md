@@ -89,6 +89,13 @@ Added [WINDOWS-CLIENT-ACCEPTANCE.md](WINDOWS-CLIENT-ACCEPTANCE.md), a controlled
 - Added the mock transport test to Windows Server 2022/2025 CI. Run: https://github.com/coolboysalam/OrcaSlicer-Persian-Help/actions/runs/49096571899 (running at the time of this update).
 - This is a same-user mock proof only. It is not connected to `Universal-GUI.ps1` or `PrivilegedHelper.exe`. It does not yet reject remote pipe clients at the native pipe-creation boundary, test alternate-user denial, authenticate a signed helper binary, or authorize privileged writes. Do not treat it as production IPC.
 
+## Mock named-pipe frame and DACL hardening
+
+- The user ran the mock transport locally after commit `b03890d5`: all seven frame-boundary/fragmentation checks, nonce replay guard, same-user request/response, and SID check passed. The source printed an incorrect aggregate summary of 4 because the original four transport checks were counted but the seven new frame checks were omitted.
+- Corrected the aggregate to 11 and replaced the former informational DACL line with an assertion over the actual generated `PipeSecurity`: inheritance must be disabled and exactly two allow principals must exist (current user with ReadWrite, SYSTEM with FullControl); unexpected principals/rights fail the test.
+- Added commit `9f53893b`. Windows CI run: https://github.com/coolboysalam/OrcaSlicer-Persian-Help/actions/runs/49098043155 (queued at time of update).
+- This validates the mock DACL construction, not a second-user connection denial or native remote-client rejection. Those are still required before describing the transport as hardened.
+
 ## Next mandatory work
 
 1. Execute [WINDOWS-CLIENT-ACCEPTANCE.md](WINDOWS-CLIENT-ACCEPTANCE.md) on disposable Windows 10/11 VMs, including same-user UAC profile continuity and hard process-termination recovery. CI on Windows Server 2022/2025 is not a substitute for this client-OS validation.
