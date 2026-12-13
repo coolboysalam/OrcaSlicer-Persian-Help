@@ -152,9 +152,9 @@ internal sealed class HandleRelativeNamespace : IDisposable
             {
                 stream.Write(content, 0, content.Length);
                 stream.Flush(true);
+                if (!String.Equals(identity, HardLinkValidator.RequireSingleLink(handle), StringComparison.Ordinal))
+                    throw new IOException("Created file identity changed while writing.");
             }
-            if (!String.Equals(identity, HardLinkValidator.RequireSingleLink(handle), StringComparison.Ordinal))
-                throw new IOException("Created file identity changed while writing.");
             RevalidateDirectories();
             return identity;
         }
