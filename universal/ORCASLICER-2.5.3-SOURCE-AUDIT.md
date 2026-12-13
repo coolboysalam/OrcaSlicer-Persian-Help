@@ -30,3 +30,18 @@ The exact source files were fetched from the `v2.5.3` tag and searched for the f
 1. Diff the tooltip-bearing upstream source files between `v2.5.0` and `v2.5.3` and isolate changed/removed descriptions.
 2. Run placeholder parity only on keys that are unchanged or newly confirmed.
 3. Build and validate the 2.5.3 MO catalog; retain version-specific 2.4.2 and 2.5.0 packages unchanged.
+
+## Follow-up source diff
+
+A targeted literal-string comparison was run between upstream tags `v2.5.0` and `v2.5.3` for the four source files containing the five delta descriptions:
+
+| Source file | Added literals | Removed literals | Notes |
+|---|---:|---:|---|
+| `src/libslic3r/PrintConfig.cpp` | 2 | 2 | Tool label changes from Tool 0 to Tool 1; tooltip changes from T0 to T1. |
+| `src/slic3r/GUI/Tab.cpp` | 5 | 0 | Includes Prime volume label and the two new Type 1 availability help strings; also two unrelated UI strings. |
+| `src/slic3r/GUI/ConfigManipulation.cpp` | 1 | 0 | New Type 1 prime-volume explanation. |
+| `src/slic3r/GUI/IMEXModesCtrl.cpp` | 1 | 1 | Primary tool hint changes from tool 0 to tool 1. |
+
+All five new descriptions in the provisional delta are accounted for in these source changes. The two removed T0 descriptions were not present in the 802-entry V3.5 Persian translation map, so no stale Persian key needed removal from that map.
+
+This is a targeted four-file comparison, not a complete repository-wide source diff.
