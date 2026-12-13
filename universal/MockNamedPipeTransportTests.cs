@@ -82,13 +82,14 @@ internal sealed class MockNamedPipeServer
             if (!_replay.TryAccept(request.Nonce))
                 throw new UnauthorizedAccessException("Mock pipe rejected a replayed nonce.");
 
-            // JavaScriptSerializer serializes public dictionary entries reliably;
-            // the internal DTO type above is intentionally not used for wire output.
+            // Protocol-v1 mock response. The mock never performs the requested operation.
             var response = new Dictionary<string, object>(StringComparer.Ordinal)
             {
+                { "protocolVersion", HelperProtocolContract.CurrentVersion },
                 { "requestId", request.RequestId.ToString("D") },
-                { "status", "mock-accepted" },
-                { "protocolVersion", HelperProtocolContract.CurrentVersion }
+                { "operation", request.Operation },
+                { "status", "not-ready" },
+                { "diagnosticCode", "transaction-not-ready" }
             };
             var serializer = new JavaScriptSerializer();
             WriteFrame(server, serializer.Serialize(response));
@@ -289,32 +290,11 @@ internal static class MockNamedPipeTransportTests
             if (clientFailure != null)
                 throw new Exception("Mock pipe client failed without a server-side diagnostic.", clientFailure);
 
-            var serializer = new JavaScriptSerializer();
-            var fields = serializer.DeserializeObject(response) as IDictionary<string, object>;
-            if (fields == null)
-                throw new Exception("Mock pipe response is not a JSON object. Raw response: " + response);
-
-            string[] requiredResponseFields = { "requestId", "status", "protocolVersion" };
-            foreach (string field in requiredResponseFields)
-                if (!fields.ContainsKey(field))
-                    throw new Exception("Mock pipe response missing field '" + field + "'. Raw response: " + response);
-
-            if (fields.Count != requiredResponseFields.Length)
-                throw new Exception("Mock pipe response contains unexpected fields. Raw response: " + response);
-
-            string actualStatus = Convert.ToString(fields["status"], System.Globalization.CultureInfo.InvariantCulture);
-            string actualRequestId = Convert.ToString(fields["requestId"], System.Globalization.CultureInfo.InvariantCulture);
-            int actualProtocolVersion;
-            if (!Int32.TryParse(Convert.ToString(fields["protocolVersion"], System.Globalization.CultureInfo.InvariantCulture),
-                System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out actualProtocolVersion))
-                throw new Exception("Mock pipe response protocolVersion is not an integer. Raw response: " + response);
-
-            if (!String.Equals(actualStatus, "mock-accepted", StringComparison.Ordinal))
-                throw new Exception("Unexpected mock pipe response status: " + actualStatus + ". Raw response: " + response);
-            if (!String.Equals(actualRequestId, "123e4567-e89b-12d3-a456-426614174000", StringComparison.Ordinal))
-                throw new Exception("Unexpected mock pipe response requestId: " + actualRequestId + ". Raw response: " + response);
-            if (actualProtocolVersion != HelperProtocolContract.CurrentVersion)
-                throw new Exception("Unexpected mock pipe response protocolVersion: " + actualProtocolVersion + ". Raw response: " + response);
+            HelperProtocolResponse parsedResponse = HelperProtocolResponseContract.Parse(
+                response, new Guid("123e4567-e89b-12d3-a456-426614174000"), "install");
+            if (parsedResponse.Status != "not-ready" ||
+                parsedResponse.DiagnosticCode != "transaction-not-ready")
+                throw new Exception("Mock response did not fail closed as transaction-not-ready.");
 
             Console.WriteLine("PASS same-user named-pipe request/response");
             AssertRestrictedPipeDacl();
