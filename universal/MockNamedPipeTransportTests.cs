@@ -47,7 +47,7 @@ internal sealed class MockNamedPipeServer
         security.SetAccessRuleProtection(true, false);
         SecurityIdentifier userSid = new SecurityIdentifier(_expectedSid);
         SecurityIdentifier systemSid = new SecurityIdentifier(WellKnownSidType.LocalSystemSid, null);
-        security.AddAccessRule(new PipeAccessRule(userSid, PipeAccessRights.ReadWrite, AccessControlType.Allow));
+        security.AddAccessRule(new PipeAccessRule(userSid, PipeAccessRights.ReadData | PipeAccessRights.WriteData, AccessControlType.Allow));
         security.AddAccessRule(new PipeAccessRule(systemSid, PipeAccessRights.FullControl, AccessControlType.Allow));
 
         using (var server = new NamedPipeServerStream(_pipeName, PipeDirection.InOut, 1,
