@@ -104,10 +104,17 @@ Added [WINDOWS-CLIENT-ACCEPTANCE.md](WINDOWS-CLIENT-ACCEPTANCE.md), a controlled
 - A successful local handshake proves the native creation call accepts local clients with the remote-rejection flag set. It does NOT constitute an end-to-end remote-host denial test. Remote rejection is enforced by the Win32 flag at pipe creation; a separate networked test environment would be needed to exercise a remote client attempt.
 - The existing .NET mock server still does not use this native creation path. Production transport remains unimplemented and disconnected.
 
+## Alternate-user denial test disposition
+
+- The project owner explicitly elected to skip the separate interactive second-Windows-account connection-denial test.
+- Record this as a waived test, not a passed test. The current mock DACL construction and same-user SID checks passed, but cross-user denial was not exercised end-to-end.
+- Before any production deployment, retain an independent security review of the actual production pipe creation path and its DACL. Do not describe cross-user isolation as fully verified based only on the current mock test.
+- Proceed with non-privileged GUI-to-mock-helper integration and protocol review while keeping the privileged helper and all install/restore operations disconnected.
+
 ## Next mandatory work
 
 1. Execute [WINDOWS-CLIENT-ACCEPTANCE.md](WINDOWS-CLIENT-ACCEPTANCE.md) on disposable Windows 10/11 VMs, including same-user UAC profile continuity and hard process-termination recovery. CI on Windows Server 2022/2025 is not a substitute for this client-OS validation.
 2. Complete Windows client compatibility testing (Windows 10 and 11 disposable VMs) for the Native API calls, DPAPI profile loading, and filesystem behavior.
-3. Complete an actual alternate-user connection-denial test and a separately controlled remote-host rejection test for the native pipe creation path. Review nonce replay persistence across server restarts and response validation. Then independently review the authenticated GUI/helper IPC transport described in [GUI-HELPER-PROTOCOL.md](GUI-HELPER-PROTOCOL.md). Keep the production helper disconnected.
+3. Treat the alternate-user denial test as explicitly waived by the project owner; do not report it as passed. Review nonce replay persistence across server restarts and response validation, then implement non-privileged GUI-to-mock-helper integration against the documented protocol. Keep the production helper disconnected. Before production deployment, independently review the production pipe DACL and cross-user isolation.
 4. Add hard process-termination and VM power-loss tests after every namespace mutation; preserve evidence on ambiguous states.
 5. Complete signing, trusted-manifest pinning, and the production release gate.
