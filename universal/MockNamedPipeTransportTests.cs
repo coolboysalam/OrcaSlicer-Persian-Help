@@ -55,6 +55,11 @@ internal sealed class MockNamedPipeServer
         {
             server.WaitForConnection();
 
+            // Read only a bounded frame before impersonation. .NET Framework
+            // requires pipe data to have been read before RunAsClient can obtain
+            // the client token. No request is parsed or acted upon before SID check.
+            string json = ReadFrame(server);
+
             string clientSid = null;
             server.RunAsClient(delegate
             {
@@ -65,7 +70,6 @@ internal sealed class MockNamedPipeServer
             if (!String.Equals(clientSid, _expectedSid, StringComparison.Ordinal))
                 throw new UnauthorizedAccessException("Mock pipe rejected client SID. Expected=" + _expectedSid + "; observed=" + (clientSid ?? "<null>"));
 
-            string json = ReadFrame(server);
             HelperProtocolRequest request = HelperProtocolContract.ParseRequest(json);
             if (!_replay.TryAccept(request.Nonce))
                 throw new UnauthorizedAccessException("Mock pipe rejected a replayed nonce.");
