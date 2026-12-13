@@ -111,7 +111,7 @@ internal static class HelperProtocolContract
             char current = json[index++];
             if (current == '"') return value.ToString();
             if (current < 0x20) throw new FormatException("Control character in JSON string.");
-            if (current != '\\\\')
+            if (current != '\\')
             {
                 value.Append(current);
                 continue;
@@ -121,13 +121,13 @@ internal static class HelperProtocolContract
             switch (escaped)
             {
                 case '"': value.Append('"'); break;
-                case '\\\\': value.Append('\\\\'); break;
+                case '\\': value.Append('\\'); break;
                 case '/': value.Append('/'); break;
-                case 'b': value.Append('\\b'); break;
-                case 'f': value.Append('\\f'); break;
-                case 'n': value.Append('\\n'); break;
-                case 'r': value.Append('\\r'); break;
-                case 't': value.Append('\\t'); break;
+                case 'b': value.Append('\b'); break;
+                case 'f': value.Append('\f'); break;
+                case 'n': value.Append('\n'); break;
+                case 'r': value.Append('\r'); break;
+                case 't': value.Append('\t'); break;
                 case 'u':
                     if (index + 4 > json.Length) throw new FormatException("Incomplete Unicode escape.");
                     int code;
