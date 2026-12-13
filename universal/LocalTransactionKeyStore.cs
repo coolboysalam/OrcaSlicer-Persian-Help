@@ -29,6 +29,7 @@ internal static class LocalTransactionKeyStore
             ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"OrcaSlicerPersianHelp","Security")
             : Path.GetFullPath(rootOverride);
         EnsurePrivateDirectory(root);
+        ValidatePrivateDirectory(root);
         string path = Path.Combine(root,FileName);
         if (File.Exists(path)) return Read(path);
         byte[] secret = new byte[32];
@@ -45,6 +46,7 @@ internal static class LocalTransactionKeyStore
                     stream.Flush(true);
                 }
                 ApplyPrivateFileAcl(path);
+                ValidatePrivateFile(path);
             }
             catch (IOException)
             {
@@ -67,6 +69,7 @@ internal static class LocalTransactionKeyStore
         string root = String.IsNullOrEmpty(rootOverride)
             ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"OrcaSlicerPersianHelp","Security")
             : Path.GetFullPath(rootOverride);
+        ValidatePrivateDirectory(root);
         string path = Path.Combine(root,FileName);
         if (!File.Exists(path)) throw new FileNotFoundException("Existing transaction key is missing.",path);
         return Read(path);
@@ -74,9 +77,24 @@ internal static class LocalTransactionKeyStore
 
     private static LocalTransactionKey Read(string path)
     {
-        byte[] protectedBytes = File.ReadAllBytes(path);
-        if (protectedBytes.Length < 32 || protectedBytes.Length > 4096)
-            throw new CryptographicException("Protected transaction key has an invalid size.");
+        ValidatePrivateFile(path);
+        byte[] protectedBytes;
+        using (var stream = new FileStream(path,FileMode.Open,FileAccess.Read,FileShare.Read))
+        {
+            string identity = HardLinkValidator.RequireSingleLink(stream.SafeFileHandle);
+            if (stream.Length < 32 || stream.Length > 4096)
+                throw new CryptographicException("Protected transaction key has an invalid size.");
+            protectedBytes = new byte[(int)stream.Length];
+            int offset = 0;
+            while (offset < protectedBytes.Length)
+            {
+                int read = stream.Read(protectedBytes,offset,protectedBytes.Length-offset);
+                if (read <= 0) throw new EndOfStreamException("Protected key changed during read.");
+                offset += read;
+            }
+            if (!String.Equals(identity,HardLinkValidator.RequireSingleLink(stream.SafeFileHandle),StringComparison.Ordinal))
+                throw new IOException("Protected key identity changed during read.");
+        }
         byte[] secret = null;
         try
         {
@@ -101,6 +119,8 @@ internal static class LocalTransactionKeyStore
     private static void EnsurePrivateDirectory(string path)
     {
         Directory.CreateDirectory(path);
+        if ((File.GetAttributes(path) & FileAttributes.ReparsePoint) != 0)
+            throw new IOException("Transaction key directory reparse point rejected.");
         DirectorySecurity security = new DirectorySecurity();
         security.SetAccessRuleProtection(true,false);
         SecurityIdentifier user = WindowsIdentity.GetCurrent().User;
@@ -108,6 +128,26 @@ internal static class LocalTransactionKeyStore
             InheritanceFlags.ContainerInherit | InheritanceFlags.ObjectInherit,
             PropagationFlags.None,AccessControlType.Allow));
         new DirectoryInfo(path).SetAccessControl(security);
+        ValidatePrivateDirectory(path);
+    }
+
+    private static void ValidatePrivateDirectory(string path)
+    {
+        if (!Directory.Exists(path)) throw new DirectoryNotFoundException(path);
+        if ((File.GetAttributes(path) & FileAttributes.ReparsePoint) != 0)
+            throw new IOException("Transaction key directory reparse point rejected.");
+        DirectorySecurity security = Directory.GetAccessControl(path,AccessControlSections.Owner | AccessControlSections.Access);
+        SecurityIdentifier user = WindowsIdentity.GetCurrent().User;
+        if (!security.AreAccessRulesProtected ||
+            !user.Equals((SecurityIdentifier)security.GetOwner(typeof(SecurityIdentifier))))
+            throw new UnauthorizedAccessException("Transaction key directory owner or inheritance is invalid.");
+        var rules = security.GetAccessRules(true,true,typeof(SecurityIdentifier));
+        if (rules.Count != 1) throw new UnauthorizedAccessException("Unexpected transaction key directory ACL.");
+        var rule = rules[0] as FileSystemAccessRule;
+        if (rule == null || !user.Equals((SecurityIdentifier)rule.IdentityReference) ||
+            rule.AccessControlType != AccessControlType.Allow ||
+            (rule.FileSystemRights & FileSystemRights.FullControl) != FileSystemRights.FullControl)
+            throw new UnauthorizedAccessException("Transaction key directory ACL is not private.");
     }
 
     private static void ApplyPrivateFileAcl(string path)
@@ -118,5 +158,25 @@ internal static class LocalTransactionKeyStore
         security.AddAccessRule(new FileSystemAccessRule(user,FileSystemRights.FullControl,
             AccessControlType.Allow));
         File.SetAccessControl(path,security);
+        ValidatePrivateFile(path);
+    }
+
+    private static void ValidatePrivateFile(string path)
+    {
+        if (!File.Exists(path)) throw new FileNotFoundException("Transaction key file is missing.",path);
+        if ((File.GetAttributes(path) & (FileAttributes.Directory | FileAttributes.ReparsePoint)) != 0)
+            throw new IOException("Transaction key must be a regular non-reparse file.");
+        FileSecurity security = File.GetAccessControl(path,AccessControlSections.Owner | AccessControlSections.Access);
+        SecurityIdentifier user = WindowsIdentity.GetCurrent().User;
+        if (!security.AreAccessRulesProtected ||
+            !user.Equals((SecurityIdentifier)security.GetOwner(typeof(SecurityIdentifier))))
+            throw new UnauthorizedAccessException("Transaction key file owner or inheritance is invalid.");
+        var rules = security.GetAccessRules(true,true,typeof(SecurityIdentifier));
+        if (rules.Count != 1) throw new UnauthorizedAccessException("Unexpected transaction key file ACL.");
+        var rule = rules[0] as FileSystemAccessRule;
+        if (rule == null || !user.Equals((SecurityIdentifier)rule.IdentityReference) ||
+            rule.AccessControlType != AccessControlType.Allow ||
+            (rule.FileSystemRights & FileSystemRights.FullControl) != FileSystemRights.FullControl)
+            throw new UnauthorizedAccessException("Transaction key file ACL is not private.");
     }
 }
