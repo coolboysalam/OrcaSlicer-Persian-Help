@@ -58,9 +58,18 @@ internal static class HandleRelativeCatalogTransaction
             string checksumLeaf = backupLeaf + ".sha256";
             byte[] backup = ReadOptional(ns, backupLeaf, MaximumCatalogBytes);
             byte[] checksum = ReadOptional(ns, checksumLeaf, 128);
-            if ((backup == null) != (checksum == null))
-                throw new IOException("Backup pair is incomplete; manual review required.");
-            if (backup != null)
+            if (backup == null && checksum != null)
+                throw new IOException("Backup digest exists without its backup; manual review required.");
+            if (backup != null && checksum == null)
+            {
+                // A crash after the backup flush but before its digest is recoverable
+                // only while the live catalog still matches the bytes in that backup.
+                if (!String.Equals(Hash(backup), originalHash, StringComparison.OrdinalIgnoreCase))
+                    throw new IOException("Incomplete backup does not match the untouched catalog.");
+                ns.CreateNewFile(checksumLeaf, Encoding.ASCII.GetBytes(originalHash));
+                Fault(fault, "after-backup-checksum");
+            }
+            else if (backup != null)
             {
                 string expected = Encoding.ASCII.GetString(checksum).Trim();
                 if (!String.Equals(expected, Hash(backup), StringComparison.OrdinalIgnoreCase))
