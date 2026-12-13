@@ -23,7 +23,11 @@ For each VM record edition, build number, architecture, filesystem, .NET Framewo
 4. Run `Test-DpapiCrossUser.ps1`. Confirm same-user persistence succeeds and the second local user cannot decrypt the copied DPAPI ciphertext.
 5. Run `Test-HelperProcess.ps1` against the built helper as a standard user. Expected behavior: both install and restore return access denied (5); invalid selectors return 2.
 6. Sign in as a local administrator and repeat the helper process test. Expected behavior: both install and restore still return `NotReady (50)`; no catalog or sidecar is changed.
-7. Launch a harmless diagnostic child process through the same-user UAC consent flow. Compare the user SID, profile path, and LocalAppData path before and after elevation. Confirm the elevated same-user process can read the existing DPAPI key. Do not use alternate credentials.
+7. Run the supplied same-user profile diagnostic from a standard-user PowerShell window:
+   ```powershell
+   .\\Test-SameUserUacProfile.ps1 -TestExecutable .\\HandleRelativeNamespaceTests.exe
+   ```
+   Approve the UAC prompt using the same account. The test compares SID, profile path, LocalAppData path, and DPAPI key identity between the normal and elevated child processes. It writes only a temporary diagnostic report and does not access or modify any OrcaSlicer catalog. Do not use alternate credentials.
 8. Cancel a UAC prompt and confirm the GUI reports cancellation (1223), not success. No helper operation should occur.
 9. Repeat the namespace tests with an existing OrcaSlicer installation copied into a disposable Program Files-like protected directory. Do not activate Install/Restore. Verify only the intended test directory is accessed.
 10. Take a VM snapshot before hard-termination tests. Terminate the test process after each durable transaction boundary and reboot the VM. Verify recovery is idempotent and ambiguous evidence is preserved. Repeat with a simulated storage interruption only if the hypervisor can safely snapshot and restore the disk.
@@ -37,7 +41,7 @@ For each test record:
 - Exit code and full console output.
 - Catalog SHA-256 before and after.
 - Presence and hashes of backup, journal, stage, rollback, lock, and commit sidecars.
-- DPAPI user SID and profile path for standard and elevated same-user processes.
+- DPAPI user SID, profile path, LocalAppData path, and key ID for standard and elevated same-user processes.
 - Whether a restart recovered cleanly or stopped with evidence preserved.
 
 ## Pass criteria
