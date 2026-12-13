@@ -41,9 +41,9 @@ Tokens are cryptographically random lowercase 128-bit hex. All record contents a
 1. Open and retain the parent directory and its ancestry. Reject reparse points and unsupported volumes.
 2. Acquire the per-catalog lock relative to that directory. The handle is opened with share mode zero and held until the transaction exits.
 3. Open the catalog relative to the retained directory handle. Verify regular-file type, one hard link, stable identity, bounded size, and SHA-256.
-4. Verify an existing backup pair through relative reads, or create the backup and digest with create-new semantics and flush both before proceeding. Never overwrite an existing backup.
-5. Create the stage file with create-new semantics, flush it, and verify its identity and hash by reopening it relative to the retained directory.
-6. Write and flush the authenticated journal. It binds version, token, original hash, and next hash. No paths are stored in the journal.
+4. Verify an existing backup pair through relative reads, or create the backup and digest with create-new semantics and flush both before proceeding. Never overwrite an existing backup. If a crash leaves only the backup, repair the missing digest only when the backup hash equals the still-unchanged target hash.
+5. Write and flush the authenticated journal. It binds version, token, original hash, and next hash. No paths are stored in the journal.
+6. Create the stage file with create-new semantics, flush it, and verify its identity and hash by reopening it relative to the retained directory.
 7. Rename target to rollback using handle-relative no-replace semantics.
 8. Rename stage to target using handle-relative no-replace semantics.
 9. Reopen target relative to the retained directory and verify identity, type, link count, size, and full hash.
@@ -58,6 +58,7 @@ The recovery classifier must accept only exact, authenticated combinations:
 
 | State | Target | Stage | Rollback | Commit record | Recovery |
 |---|---|---|---|---|---|
+| Journaled, no stage | original | absent | absent | absent | remove journal only after authenticating it and verifying original |
 | Prepared | original | next | absent | absent | remove stage after verifying original |
 | Original moved | absent | next | original | absent | restore rollback to target |
 | Replaced, not committed | next | absent | original | absent | quarantine next, restore original, verify, then remove quarantine |
@@ -85,6 +86,12 @@ Missing files must be distinguished from access-denied, sharing-violation, and I
 5. ACL/ownership review for Program Files target, backup, journal, lock, and sidecars.
 6. Trusted release manifest pin and publisher code-signing verification.
 7. Independent security review before changing `PrivilegedHelper.Main` from `NotReady (50)`.
+
+## Prototype implementation status
+
+`HandleRelativeCatalogTransaction.cs` now implements the forward commit sequence with the handle-relative namespace API. Its isolated CI harness verifies a successful transaction and injects interruptions after backup creation, journal creation, stage flush, moving the original to rollback, moving stage to target, commit-record creation, rollback cleanup, and journal cleanup. It also verifies repair of an interrupted backup/digest pair only when the backup matches the still-unchanged catalog.
+
+The CI harness supplies a deliberately simple test record factory. It does not prove production HMAC integration. The production call site must supply `LocalAuthenticatedRecordStore.Create` through an adapter and verify authenticated records during recovery. The recovery executor itself has not yet been implemented.
 
 ## Current release posture
 
