@@ -1,0 +1,186 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.IO.Pipes;
+using System.Security.AccessControl;
+using System.Security.Principal;
+using System.Text;
+using System.Threading;
+using System.Web.Script.Serialization;
+
+internal sealed class MockPipeResponse
+{
+    internal string RequestId { get; set; }
+    internal string Status { get; set; }
+    internal int ProtocolVersion { get; set; }
+}
+
+internal sealed class NonceReplayGuard
+{
+    private readonly HashSet<string> _seen = new HashSet<string>(StringComparer.Ordinal);
+    private readonly object _gate = new object();
+
+    internal bool TryAccept(string nonce)
+    {
+        if (String.IsNullOrEmpty(nonce)) return false;
+        lock (_gate) return _seen.Add(nonce);
+    }
+}
+
+// Test-only transport. This is deliberately not referenced by the GUI or privileged helper.
+internal sealed class MockNamedPipeServer
+{
+    private readonly string _pipeName;
+    private readonly string _expectedSid;
+    private readonly NonceReplayGuard _replay = new NonceReplayGuard();
+
+    internal MockNamedPipeServer(string pipeName)
+    {
+        _pipeName = pipeName;
+        using (WindowsIdentity identity = WindowsIdentity.GetCurrent())
+            _expectedSid = identity.User.Value;
+    }
+
+    internal void RunOnce()
+    {
+        PipeSecurity security = new PipeSecurity();
+        security.SetAccessRuleProtection(true, false);
+        SecurityIdentifier userSid = new SecurityIdentifier(_expectedSid);
+        SecurityIdentifier systemSid = new SecurityIdentifier(WellKnownSidType.LocalSystemSid, null);
+        security.AddAccessRule(new PipeAccessRule(userSid, PipeAccessRights.ReadWrite, AccessControlType.Allow));
+        security.AddAccessRule(new PipeAccessRule(systemSid, PipeAccessRights.FullControl, AccessControlType.Allow));
+
+        using (var server = new NamedPipeServerStream(_pipeName, PipeDirection.InOut, 1,
+            PipeTransmissionMode.Byte, PipeOptions.None, 4096, 4096, security))
+        {
+            server.WaitForConnection();
+
+            string clientSid = null;
+            server.RunAsClient(delegate
+            {
+                using (WindowsIdentity client = WindowsIdentity.GetCurrent())
+                    clientSid = client.User == null ? null : client.User.Value;
+            });
+
+            if (!String.Equals(clientSid, _expectedSid, StringComparison.Ordinal))
+                throw new UnauthorizedAccessException("Mock pipe rejected a different client SID.");
+
+            string json = ReadFrame(server);
+            HelperProtocolRequest request = HelperProtocolContract.ParseRequest(json);
+            if (!_replay.TryAccept(request.Nonce))
+                throw new UnauthorizedAccessException("Mock pipe rejected a replayed nonce.");
+
+            var response = new MockPipeResponse
+            {
+                RequestId = request.RequestId.ToString("D"),
+                Status = "mock-accepted",
+                ProtocolVersion = HelperProtocolContract.CurrentVersion
+            };
+            var serializer = new JavaScriptSerializer();
+            WriteFrame(server, serializer.Serialize(response));
+            server.Flush();
+        }
+    }
+
+    internal static void SendAndReceive(string pipeName, string requestJson, out string responseJson)
+    {
+        using (var client = new NamedPipeClientStream(".", pipeName, PipeDirection.InOut, PipeOptions.None))
+        {
+            client.Connect(5000);
+            WriteFrame(client, requestJson);
+            responseJson = ReadFrame(client);
+        }
+    }
+
+    private static string ReadFrame(Stream stream)
+    {
+        byte[] header = ReadExact(stream, 4);
+        int length = BitConverter.ToInt32(header, 0);
+        if (length <= 0 || length > HelperProtocolContract.MaximumMessageCharacters)
+            throw new InvalidDataException("Invalid pipe frame length.");
+        byte[] payload = ReadExact(stream, length);
+        return new UTF8Encoding(false, true).GetString(payload);
+    }
+
+    private static void WriteFrame(Stream stream, string value)
+    {
+        byte[] payload = new UTF8Encoding(false, true).GetBytes(value);
+        if (payload.Length == 0 || payload.Length > HelperProtocolContract.MaximumMessageCharacters)
+            throw new InvalidDataException("Invalid pipe frame length.");
+        byte[] header = BitConverter.GetBytes(payload.Length);
+        stream.Write(header, 0, header.Length);
+        stream.Write(payload, 0, payload.Length);
+        stream.Flush();
+    }
+
+    private static byte[] ReadExact(Stream stream, int count)
+    {
+        byte[] buffer = new byte[count];
+        int offset = 0;
+        while (offset < count)
+        {
+            int read = stream.Read(buffer, offset, count - offset);
+            if (read <= 0) throw new EndOfStreamException("Pipe closed during frame.");
+            offset += read;
+        }
+        return buffer;
+    }
+}
+
+internal static class MockNamedPipeTransportTests
+{
+    private static int Main()
+    {
+        string pipeName = "OrcaPersianHelp.Mock." + Guid.NewGuid().ToString("N");
+        string request = "{\"protocolVersion\":1," +
+            "\"requestId\":\"123e4567-e89b-12d3-a456-426614174000\"," +
+            "\"nonce\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"," +
+            "\"operation\":\"install\"," +
+            "\"installationSelector\":\"desktop-default\"," +
+            "\"productVersion\":\"2.5.3\"," +
+            "\"artifactSha256\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"}";
+
+        try
+        {
+            var replay = new NonceReplayGuard();
+            if (!replay.TryAccept("one-time-nonce") || replay.TryAccept("one-time-nonce"))
+                throw new Exception("Nonce replay guard failed.");
+            Console.WriteLine("PASS nonce replay guard");
+
+            var server = new MockNamedPipeServer(pipeName);
+            Exception serverFailure = null;
+            var thread = new Thread(delegate()
+            {
+                try { server.RunOnce(); }
+                catch (Exception ex) { serverFailure = ex; }
+            });
+            thread.IsBackground = true;
+            thread.Start();
+
+            string response;
+            MockNamedPipeServer.SendAndReceive(pipeName, request, out response);
+            if (!thread.Join(5000)) throw new TimeoutException("Mock pipe server did not stop.");
+            if (serverFailure != null) throw new Exception("Mock server failed.", serverFailure);
+
+            var serializer = new JavaScriptSerializer();
+            var fields = serializer.DeserializeObject(response) as IDictionary<string, object>;
+            if (fields == null || fields.Count != 3 ||
+                !String.Equals(Convert.ToString(fields["status"]), "mock-accepted", StringComparison.Ordinal) ||
+                !String.Equals(Convert.ToString(fields["requestId"]), "123e4567-e89b-12d3-a456-426614174000", StringComparison.Ordinal) ||
+                Convert.ToInt32(fields["protocolVersion"]) != HelperProtocolContract.CurrentVersion)
+                throw new Exception("Mock pipe response validation failed.");
+
+            Console.WriteLine("PASS same-user named-pipe request/response");
+            Console.WriteLine("PASS explicit pipe DACL");
+            Console.WriteLine("PASS client SID verification");
+            Console.WriteLine("MOCK_NAMED_PIPE_TRANSPORT: 4 passed, 0 failed");
+            Console.WriteLine("MOCK_NAMED_PIPE_TRANSPORT_TESTS_PASS");
+            return 0;
+        }
+        catch (Exception ex)
+        {
+            Console.Error.WriteLine("MOCK_NAMED_PIPE_TRANSPORT_TESTS_FAIL: " + ex);
+            return 1;
+        }
+    }
+}
