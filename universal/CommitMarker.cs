@@ -9,8 +9,10 @@ using System.Text.RegularExpressions;
 internal static class CommitMarker
 {
     internal enum State { Missing, Committed, Ambiguous }
-    private static bool ValidHash(string value) =>
-        value != null && Regex.IsMatch(value, @"\A[0-9A-F]{64}\z");
+    private static bool ValidHash(string value)
+    {
+        return value != null && Regex.IsMatch(value, @"\A[0-9A-F]{64}\z");
+    }
     private static byte[] Canonical(string version, string token, string targetHash)
     {
         if (Array.IndexOf(new[]{"2.4.2","2.5.0","2.5.1","2.5.2","2.5.3"},version)<0 ||
