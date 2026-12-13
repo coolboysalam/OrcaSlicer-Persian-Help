@@ -19,9 +19,11 @@ Status: EXPERIMENTAL / NOT PRODUCTION-AUTHORIZED. The native rename and delete p
 - Reads bounded file contents relative to the retained directory handle.
 - Acquires an exclusive transaction lock relative to the retained directory handle using `NtCreateFile(FILE_OPEN_IF)` with share mode zero.
 - Includes an experimental `HandleRelativeCatalogTransaction` that performs backup verification/creation, authenticated-record callback writes, stage creation, original-to-rollback rename, stage-to-target rename, target hash verification, per-token commit creation, and identity-checked cleanup using only relative namespace operations.
-- Includes a strict pure crash-state classifier, including the journal-before-stage window and committed-cleanup states.
+- Includes a strict pure crash-state classifier, including journal-before-stage, original-moved, target-removed-for-rollback, replaced-before-commit, and committed-cleanup states.
+- Includes an experimental `HandleRelativeCatalogRecovery` that authenticates journal/commit records through an injected verifier and recovers journaled-no-stage, prepared, original-moved, target-removed, replaced-uncommitted, and committed-cleanup states using only relative operations.
 - Includes isolated tests for relative create-new and collision refusal, flush/read-back, exclusive lock contention and release, cross-directory rename, destination collision/no-replace, wrong identity, traversal, hard links, reparse points where symlink creation is permitted, deletion, and preventing parent-directory rename while handles are retained.
 - Includes transaction tests for successful install, interrupted backup-pair repair, and fault injection after journal creation, stage flush, original-to-rollback rename, stage-to-target rename, commit-record creation, rollback cleanup, and journal cleanup.
+- Includes authenticated HMAC test records and recovery tests for each recoverable state, including a second interruption after deleting an uncommitted target and idempotent restart.
 - Includes a Win32/native parameter matrix that records outcomes.
 
 ## Root cause established
@@ -37,16 +39,16 @@ The Win32 absolute-path form also succeeded, but it does not provide the same di
 - Isolated namespace tests: passed after the relative `NtOpenFile` hardening, including identity mismatch, destination collision, parent-directory pinning, hard-link rejection, and symlink rejection where the runner permits symlink creation.
 - Windows Server 2022 CI: passed.
 - Windows Server 2025 CI: passed.
-- Combined latest matrix run (including the transaction prototype and crash-boundary tests): https://github.com/coolboysalam/OrcaSlicer-Persian-Help/actions/runs/49089215562
-- Both Windows Server 2022 and 2025 runners passed the create/read/lock, transaction, crash-boundary, and namespace harness.
+- Combined latest matrix run (including the transaction prototype, authenticated recovery, and crash-boundary tests): https://github.com/coolboysalam/OrcaSlicer-Persian-Help/actions/runs/49089495375
+- Both Windows Server 2022 and 2025 runners passed the create/read/lock, transaction, authenticated recovery, crash-boundary, and namespace harness.
 - Both runners compiled the harness, passed the Win32/native parameter diagnostic, and passed the isolated namespace tests.
 
 ## Important limitations
 
 - `NtSetInformationFile` is a Native API exported by `ntdll.dll`; it is not the ordinary documented Win32 application API. Its user-mode compatibility must be treated as a platform dependency and tested on the actual supported Windows client versions. Do not silently fall back to path-based mutation if the call fails.
-- `HandleRelativeCatalogTransaction` is an isolated prototype, not yet integrated into `NativeCatalogTransaction` or `PrivilegedHelper`.
-- Its CI test injects a test record factory; production must supply records from `LocalAuthenticatedRecordStore` and independently verify the release manifest. The test record factory is not a production authentication implementation.
-- A separate handle-relative recovery executor is still required; the classifier and fault-injection tests do not themselves recover interrupted transactions.
+- Both `HandleRelativeCatalogTransaction` and `HandleRelativeCatalogRecovery` are isolated prototypes, not yet integrated into `NativeCatalogTransaction` or `PrivilegedHelper`.
+- CI uses a fixed test-only HMAC key to exercise the record codec and recovery verifier. Production must inject `LocalAuthenticatedRecordStore.Create` and `LocalAuthenticatedRecordStore.Verify`, backed by the DPAPI-protected local key, and independently verify the release manifest. The test key is not a production credential.
+- Fault injection throws at durable boundaries; it is not a substitute for hard process termination, VM power-cut, or filesystem crash testing.
 - The existing transaction still uses path-based `File.Replace`, `File.Delete`, and path reopens. It is not safe to activate for elevated writes.
 - `PrivilegedHelper.Main` intentionally returns `NotReady (50)`. Keep Install and Restore disabled.
 - A successful isolated rename test is not proof of complete installer security, crash consistency, or production readiness.
@@ -54,7 +56,7 @@ The Win32 absolute-path form also succeeded, but it does not provide the same di
 ## Next mandatory work
 
 1. Complete Windows client compatibility testing (Windows 10 and 11 disposable VMs) for the Native API calls and filesystem behavior.
-2. Implement a handle-relative recovery executor for every classified state, with authenticated journal/commit verification and idempotent restart tests.
+2. Integrate the authenticated recovery/transaction adapters with the actual installer only after ACL, ownership, manifest-pin, and client-Windows compatibility reviews.
 3. Add transaction recovery tests for process termination after each namespace mutation and preserve evidence on ambiguous states.
 4. Integrate only after the transaction and ACL boundary are independently reviewed; keep helper fail-closed until then.
 5. Complete signing, trusted-manifest pinning, and the production release gate.
