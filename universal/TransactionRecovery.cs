@@ -375,6 +375,49 @@ internal static class TransactionRecovery
                 throw new IOException("Authenticated committed cleanup failed.");
             if (RecoverAuthenticatedPrototype(authTarget,"2.5.3") != State.Committed)
                 throw new IOException("Authenticated committed idempotency failed.");
+            // Authenticated recovery must preserve all evidence if either record is tampered.
+            string tamperRoot = Path.Combine(authRoot,"tamper");
+            Directory.CreateDirectory(tamperRoot);
+            string tamperTarget = Path.Combine(tamperRoot,"OrcaSlicer.mo");
+            string tamperToken = Guid.NewGuid().ToString("N");
+            string tamperJournal = tamperTarget+".universal.journal";
+            string tamperStage = tamperTarget+"."+tamperToken+".stage";
+            File.WriteAllBytes(tamperTarget,authOld);
+            File.WriteAllBytes(tamperJournal,LocalAuthenticatedRecordStore.Create(null,"JOURNAL","2.5.3",
+                tamperToken,authOldHash,authNewHash));
+            File.WriteAllBytes(tamperStage,authNew);
+            byte[] damagedJournal = File.ReadAllBytes(tamperJournal);
+            damagedJournal[damagedJournal.Length-3] = (byte)(damagedJournal[damagedJournal.Length-3] == (byte)'0' ? '1' : '0');
+            File.WriteAllBytes(tamperJournal,damagedJournal);
+            bool journalTamperBlocked = false;
+            try { RecoverAuthenticatedPrototype(tamperTarget,"2.5.3"); }
+            catch (InvalidDataException) { journalTamperBlocked = true; }
+            if (!journalTamperBlocked || !File.Exists(tamperJournal) || !File.Exists(tamperStage) ||
+                !Equal(InspectHash(tamperTarget,false),authOldHash))
+                throw new IOException("Tampered journal recovery was not fail-closed.");
+
+            string markerRoot = Path.Combine(authRoot,"marker-tamper");
+            Directory.CreateDirectory(markerRoot);
+            string markerTarget = Path.Combine(markerRoot,"OrcaSlicer.mo");
+            string markerToken = Guid.NewGuid().ToString("N");
+            string markerJournal = markerTarget+".universal.journal";
+            string markerRollback = markerTarget+"."+markerToken+".rollback";
+            File.WriteAllBytes(markerTarget,authNew);
+            File.WriteAllBytes(markerRollback,authOld);
+            File.WriteAllBytes(markerJournal,LocalAuthenticatedRecordStore.Create(null,"JOURNAL","2.5.3",
+                markerToken,authOldHash,authNewHash));
+            string markerPath = markerTarget+".universal.commit";
+            byte[] marker = LocalAuthenticatedRecordStore.Create(null,"COMMIT","2.5.3",
+                markerToken,authOldHash,authNewHash);
+            marker[marker.Length-3] = (byte)(marker[marker.Length-3] == (byte)'0' ? '1' : '0');
+            File.WriteAllBytes(markerPath,marker);
+            bool markerTamperBlocked = false;
+            try { RecoverAuthenticatedPrototype(markerTarget,"2.5.3"); }
+            catch (InvalidDataException) { markerTamperBlocked = true; }
+            if (!markerTamperBlocked || !File.Exists(markerPath) || !File.Exists(markerJournal) ||
+                !File.Exists(markerRollback) || !Equal(InspectHash(markerTarget,false),authNewHash))
+                throw new IOException("Tampered commit-marker recovery was not fail-closed.");
+            Console.WriteLine("AUTHENTICATED_RECOVERY_TAMPER_FAIL_CLOSED_PASS");
             Console.WriteLine("AUTHENTICATED_RECOVERY_PREPARED_PASS");
             Console.WriteLine("AUTHENTICATED_RECOVERY_ROLLBACK_PASS");
             Console.WriteLine("AUTHENTICATED_RECOVERY_COMMIT_CLEANUP_PASS");
