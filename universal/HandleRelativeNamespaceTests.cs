@@ -23,15 +23,18 @@ internal static class HandleRelativeNamespaceTests
     private static int Main()
     {
         string root = Path.Combine(Path.GetTempPath(), "oph-handle-relative-" + Guid.NewGuid().ToString("N"));
-        Directory.CreateDirectory(root);
+        string sourceDir = Path.Combine(root, "source");
+        string destinationDir = Path.Combine(root, "destination");
+        Directory.CreateDirectory(sourceDir);
+        Directory.CreateDirectory(destinationDir);
         try
         {
-            string source = Path.Combine(root, "source.mo");
-            string destination = Path.Combine(root, "renamed.mo");
+            string source = Path.Combine(sourceDir, "source.mo");
+            string destination = Path.Combine(destinationDir, "renamed.mo");
             File.WriteAllText(source, "verified-catalog-content");
             string identity = HandleRelativeNamespace.GetFileIdentity(source);
 
-            using (var ns = new HandleRelativeNamespace(root))
+            using (var ns = new HandleRelativeNamespace(sourceDir, destinationDir))
             {
                 MustReject(() => ns.RenameNoReplace("source.mo", "renamed.mo", new string('0', 40)),
                     "wrong source identity");
@@ -41,28 +44,29 @@ internal static class HandleRelativeNamespaceTests
                 Check(!File.Exists(source) && File.ReadAllText(destination) == "verified-catalog-content",
                     "Handle-relative rename failed.");
 
-                string second = Path.Combine(root, "second.mo");
-                File.WriteAllText(second, "collision");
-                string secondIdentity = HandleRelativeNamespace.GetFileIdentity(second);
-                MustReject(() => ns.RenameNoReplace("renamed.mo", "second.mo", identity),
+                string collisionSource = Path.Combine(sourceDir, "collision-source.mo");
+                string collisionTarget = Path.Combine(destinationDir, "collision-target.mo");
+                File.WriteAllText(collisionSource, "source-collision-test");
+                File.WriteAllText(collisionTarget, "existing-target");
+                string collisionIdentity = HandleRelativeNamespace.GetFileIdentity(collisionSource);
+                MustReject(() => ns.RenameNoReplace("collision-source.mo", "collision-target.mo", collisionIdentity),
                     "destination collision");
-                Check(File.ReadAllText(destination) == "verified-catalog-content" &&
-                    File.ReadAllText(second) == "collision", "Collision changed file contents.");
+                Check(File.ReadAllText(collisionSource) == "source-collision-test" &&
+                    File.ReadAllText(collisionTarget) == "existing-target", "Collision changed file contents.");
 
-                MustReject(() => ns.DeleteByIdentity("second.mo", identity), "wrong delete identity");
-                Check(File.Exists(second), "Identity mismatch deleted a file.");
+                MustReject(() => ns.DeleteByIdentity("collision-target.mo", identity), "wrong delete identity");
+                Check(File.Exists(collisionTarget), "Identity mismatch deleted a file.");
 
                 ns.DeleteByIdentity("renamed.mo", identity);
                 Check(!File.Exists(destination), "Handle-relative delete failed.");
 
-                MustReject(() => ns.RenameNoReplace("../outside.mo", "bad.mo", secondIdentity),
+                MustReject(() => ns.RenameNoReplace("../outside.mo", "bad.mo", collisionIdentity),
                     "parent traversal");
-                MustReject(() => ns.DeleteByIdentity("..", secondIdentity), "dot path");
+                MustReject(() => ns.DeleteByIdentity("..", collisionIdentity), "dot path");
             }
 
-            // Multiple hard links are rejected before namespace mutation.
-            string hardlinkSource = Path.Combine(root, "hardlink-source.mo");
-            string hardlinkAlias = Path.Combine(root, "hardlink-alias.mo");
+            string hardlinkSource = Path.Combine(sourceDir, "hardlink-source.mo");
+            string hardlinkAlias = Path.Combine(sourceDir, "hardlink-alias.mo");
             File.WriteAllText(hardlinkSource, "do-not-rename");
             if (CreateHardLink(hardlinkAlias, hardlinkSource, IntPtr.Zero))
             {
