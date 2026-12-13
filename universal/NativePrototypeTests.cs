@@ -49,6 +49,16 @@ internal static class NativePrototypeTests
         Console.WriteLine("DPAPI_CROSS_USER_PREPARE_PASS");
         return 0;
     }
+    static int SameUserProbe(string directory)
+    {
+        byte[] record = File.ReadAllBytes(Path.Combine(directory,"record.bin"));
+        string[] fields = AuthenticatedTransactionRecord.DecodeFields(record);
+        Check(fields[1] == "JOURNAL" && fields[3] == "2.5.3");
+        Check(LocalAuthenticatedRecordStore.Verify(null,record,"JOURNAL","2.5.3",
+            new string('b',32),new string('1',64),new string('2',64)));
+        Console.WriteLine("DPAPI_SAME_USER_RESTART_PERSISTENCE_PASS");
+        return 0;
+    }
     static int CrossUserProbe(string directory)
     {
         string root = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
@@ -75,6 +85,7 @@ internal static class NativePrototypeTests
     }
     static int Main(string[] args) {
         if (args.Length == 2 && args[0] == "--cross-user-prepare") return CrossUserPrepare(args[1]);
+        if (args.Length == 2 && args[0] == "--same-user-probe") return SameUserProbe(args[1]);
         if (args.Length == 2 && args[0] == "--cross-user-probe") return CrossUserProbe(args[1]);
         if (args.Length == 2 && args[0] == "--crash-fixture")
         {
