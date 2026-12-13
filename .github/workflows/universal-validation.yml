@@ -90,9 +90,9 @@ jobs:
         run: |
           $csc = "$env:WINDIR/Microsoft.NET/Framework/v4.0.30319/csc.exe"
           $root = Join-Path $env:GITHUB_WORKSPACE universal
-          $sources = @('AssemblyInfo.cs','PrivilegedHelper.cs','ProtectedPathValidator.cs','ProtectedAclValidator.cs','PayloadIntegrityValidator.cs','NativeCatalogTransaction.cs','NativePrototypeTests.cs','HardLinkValidator.cs','VerifiedReadHandle.cs','SecureInstallationResolver.cs','TrustedManifestResolver.cs','SecureWriteBoundary.cs','DirectoryProtection.cs','TransactionRecovery.cs','CommitMarker.cs','StartupRecoveryDecision.cs','TransactionRecordSignature.cs','AuthenticatedTransactionRecord.cs','HelperLaunchPolicy.cs') | ForEach-Object { Join-Path $root $_ }
+          $sources = @('AssemblyInfo.cs','PrivilegedHelper.cs','ProtectedPathValidator.cs','ProtectedAclValidator.cs','PayloadIntegrityValidator.cs','NativeCatalogTransaction.cs','NativePrototypeTests.cs','HardLinkValidator.cs','VerifiedReadHandle.cs','SecureInstallationResolver.cs','TrustedManifestResolver.cs','SecureWriteBoundary.cs','DirectoryProtection.cs','TransactionRecovery.cs','CommitMarker.cs','StartupRecoveryDecision.cs','TransactionRecordSignature.cs','AuthenticatedTransactionRecord.cs','LocalTransactionKeyStore.cs','HelperLaunchPolicy.cs') | ForEach-Object { Join-Path $root $_ }
           $exe = Join-Path $env:RUNNER_TEMP NativePrototypeTests.exe
-          & $csc /nologo /target:exe /main:NativePrototypeTests /reference:System.Web.Extensions.dll "/out:$exe" @sources
+          & $csc /nologo /target:exe /main:NativePrototypeTests /reference:System.Web.Extensions.dll /reference:System.Security.dll "/out:$exe" @sources
           if ($LASTEXITCODE) { throw 'Native prototype compilation failed' }
           & $exe $root
           if ($LASTEXITCODE) { throw 'Native prototype tests failed' }
