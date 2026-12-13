@@ -26,7 +26,9 @@ jobs:
             (Join-Path $root "DirectoryProtection.cs"),
             (Join-Path $root "HandleRelativeNamespace.cs"),
             (Join-Path $root "HandleRelativeTransactionState.cs"),
+            (Join-Path $root "AuthenticatedTransactionRecord.cs"),
             (Join-Path $root "HandleRelativeCatalogTransaction.cs"),
+            (Join-Path $root "HandleRelativeCatalogRecovery.cs"),
             (Join-Path $root "HandleRelativeNamespaceTests.cs")
           )
           & $csc /nologo /target:exe /platform:x64 /main:HandleRelativeNamespaceTests "/out:$exe" @sources
