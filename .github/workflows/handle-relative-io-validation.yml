@@ -17,24 +17,7 @@ jobs:
       - name: Compile isolated test harness
         shell: pwsh
         run: |
-          $csc = "$env:WINDIR/Microsoft.NET/Framework64/v4.0.30319/csc.exe"
-          $root = Join-Path $env:GITHUB_WORKSPACE "universal"
-          $exe = Join-Path $env:RUNNER_TEMP "HandleRelativeNamespaceTests.exe"
-          $sources = @(
-            (Join-Path $root "HardLinkValidator.cs"),
-            (Join-Path $root "ProtectedPathValidator.cs"),
-            (Join-Path $root "DirectoryProtection.cs"),
-            (Join-Path $root "HandleRelativeNamespace.cs"),
-            (Join-Path $root "HandleRelativeTransactionState.cs"),
-            (Join-Path $root "AuthenticatedTransactionRecord.cs"),
-            (Join-Path $root "LocalTransactionKeyStore.cs"),
-            (Join-Path $root "LocalAuthenticatedRecordStore.cs"),
-            (Join-Path $root "LocalAuthenticatedTransactionAdapter.cs"),
-            (Join-Path $root "HandleRelativeCatalogTransaction.cs"),
-            (Join-Path $root "HandleRelativeCatalogRecovery.cs"),
-            (Join-Path $root "HandleRelativeNamespaceTests.cs")
-          )
-          & $csc /nologo /target:exe /platform:x64 /main:HandleRelativeNamespaceTests /r:System.Security.dll "/out:$exe" @sources
+          & (Join-Path $env:GITHUB_WORKSPACE "universal/Build-HandleRelativeHarness.ps1") -OutputPath (Join-Path $env:RUNNER_TEMP "HandleRelativeNamespaceTests.exe")
           if ($LASTEXITCODE) { throw "Handle-relative prototype compilation failed" }
       - name: Run Win32 rename parameter matrix
         shell: pwsh
