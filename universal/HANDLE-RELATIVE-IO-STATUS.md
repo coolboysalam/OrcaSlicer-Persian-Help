@@ -13,6 +13,7 @@ Status: EXPERIMENTAL / NOT PRODUCTION-AUTHORIZED. The native rename and delete p
 - Rejects files with multiple hard links using the existing handle identity validator.
 - Checks the caller-provided expected file identity immediately before mutation.
 - Performs directory-relative rename using `NtSetInformationFile` / `FileRenameInformation` (native information class 10), with `ReplaceIfExists=FALSE`, a retained destination directory handle, and a simple leaf name.
+- Uses `NtOpenFile` with `FILE_OPEN_REPARSE_POINT` and `FILE_NON_DIRECTORY_FILE`, then verifies the opened object's identity and link count on the same handle.
 - Performs identity-checked deletion using `SetFileInformationByHandle(FileDispositionInfo)`.
 - Includes isolated tests for cross-directory rename, destination collision/no-replace, wrong identity, traversal, hard links, reparse points where symlink creation is permitted, deletion, and preventing parent-directory rename while handles are retained.
 - Includes a Win32/native parameter matrix that records outcomes.
@@ -28,7 +29,10 @@ The Win32 absolute-path form also succeeded, but it does not provide the same di
 - C# compilation: passed.
 - Native relative rename diagnostic: passed.
 - Isolated namespace tests: passed on the first successful native implementation.
-- Current CI matrix: Windows Server 2022 and Windows Server 2025; the newest run must complete successfully before treating the matrix as green.
+- Windows Server 2022 CI: passed.
+- Windows Server 2025 CI: passed.
+- Combined latest matrix run: https://github.com/coolboysalam/OrcaSlicer-Persian-Help/actions/runs/49087811083
+- Both runners compiled the harness, passed the Win32/native parameter diagnostic, and passed the isolated namespace tests.
 
 ## Important limitations
 
@@ -40,7 +44,7 @@ The Win32 absolute-path form also succeeded, but it does not provide the same di
 
 ## Next mandatory work
 
-1. Complete Windows client compatibility testing (Windows 10 and 11 disposable VMs) for the Native API call and filesystem behavior.
+1. Complete Windows client compatibility testing (Windows 10 and 11 disposable VMs) for the Native API calls and filesystem behavior.
 2. Refactor the catalog transaction around retained directory/file handles and a crash-recoverable sequence; do not simply replace `File.Replace` with two path-based moves.
 3. Add transaction recovery tests for process termination after each namespace mutation and preserve evidence on ambiguous states.
 4. Integrate only after the transaction and ACL boundary are independently reviewed; keep helper fail-closed until then.
