@@ -15,7 +15,10 @@ Status: EXPERIMENTAL / NOT PRODUCTION-AUTHORIZED. The native rename and delete p
 - Performs directory-relative rename using `NtSetInformationFile` / `FileRenameInformation` (native information class 10), with `ReplaceIfExists=FALSE`, a retained destination directory handle, and a simple leaf name.
 - Uses `NtOpenFile` with `FILE_OPEN_REPARSE_POINT` and `FILE_NON_DIRECTORY_FILE`, then verifies the opened object's identity and link count on the same handle.
 - Performs identity-checked deletion using `SetFileInformationByHandle(FileDispositionInfo)`.
-- Includes isolated tests for cross-directory rename, destination collision/no-replace, wrong identity, traversal, hard links, reparse points where symlink creation is permitted, deletion, and preventing parent-directory rename while handles are retained.
+- Creates new files relative to the retained directory handle using `NtCreateFile(FILE_CREATE)`, without overwriting existing names; flushes file data with `Flush(true)` and verifies the same file identity.
+- Reads bounded file contents relative to the retained directory handle.
+- Acquires an exclusive transaction lock relative to the retained directory handle using `NtCreateFile(FILE_OPEN_IF)` with share mode zero.
+- Includes isolated tests for relative create-new and collision refusal, flush/read-back, exclusive lock contention and release, cross-directory rename, destination collision/no-replace, wrong identity, traversal, hard links, reparse points where symlink creation is permitted, deletion, and preventing parent-directory rename while handles are retained.
 - Includes a Win32/native parameter matrix that records outcomes.
 
 ## Root cause established
@@ -31,7 +34,8 @@ The Win32 absolute-path form also succeeded, but it does not provide the same di
 - Isolated namespace tests: passed after the relative `NtOpenFile` hardening, including identity mismatch, destination collision, parent-directory pinning, hard-link rejection, and symlink rejection where the runner permits symlink creation.
 - Windows Server 2022 CI: passed.
 - Windows Server 2025 CI: passed.
-- Combined latest matrix run (including relative file-open and full-ancestry pinning): https://github.com/coolboysalam/OrcaSlicer-Persian-Help/actions/runs/49087932497
+- Combined latest matrix run (including relative create/read, exclusive lock, and namespace safety tests): https://github.com/coolboysalam/OrcaSlicer-Persian-Help/actions/runs/49088761509
+- Both Windows Server 2022 and 2025 runners passed the updated create/read/lock and namespace harness.
 - Both runners compiled the harness, passed the Win32/native parameter diagnostic, and passed the isolated namespace tests.
 
 ## Important limitations
@@ -45,7 +49,7 @@ The Win32 absolute-path form also succeeded, but it does not provide the same di
 ## Next mandatory work
 
 1. Complete Windows client compatibility testing (Windows 10 and 11 disposable VMs) for the Native API calls and filesystem behavior.
-2. Refactor the catalog transaction around retained directory/file handles and a crash-recoverable sequence; do not simply replace `File.Replace` with two path-based moves.
+2. Implement the transaction protocol in [HANDLE-RELATIVE-TRANSACTION-DESIGN.md](HANDLE-RELATIVE-TRANSACTION-DESIGN.md) using only the handle-relative namespace API.
 3. Add transaction recovery tests for process termination after each namespace mutation and preserve evidence on ambiguous states.
 4. Integrate only after the transaction and ACL boundary are independently reviewed; keep helper fail-closed until then.
 5. Complete signing, trusted-manifest pinning, and the production release gate.
