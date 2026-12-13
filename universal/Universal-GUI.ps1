@@ -38,9 +38,9 @@ $log.ScrollBars = 'Vertical'
 $log.SetBounds(20,375,780,120)
 $buttons = @{}
 $i = 0
-foreach ($key in @('scan','browse','install','restore','updates')) {
+foreach ($key in @('scan','browse','install','restore','updates','mock')) {
     $b = New-Object Windows.Forms.Button
-    $b.SetBounds((20+157*$i),305,150,36)
+    $b.SetBounds((20+130*$i),305,125,36)
     $b.FlatStyle = 'Flat'
     $b.BackColor = [Drawing.Color]::White
     if ($key -eq 'install') {
@@ -112,9 +112,9 @@ function Refresh-List([string]$dir) {
 }
 function Set-Language {
     $fa = $lang.SelectedIndex -eq 1
-    $labels = if ($fa) { @('شناسایی','انتخاب مسیر','نصب','بازیابی','بررسی نسخه‌ها') } else { @('Detect','Browse','Install','Restore','Check releases') }
+    $labels = if ($fa) { @('شناسایی','انتخاب مسیر','نصب','بازیابی','بررسی نسخه‌ها','تست ارتباط آزمایشی') } else { @('Detect','Browse','Install','Restore','Check releases','Test Mock Helper') }
     $i = 0
-    foreach ($key in @('scan','browse','install','restore','updates')) { $buttons[$key].Text = $labels[$i]; $i++ }
+    foreach ($key in @('scan','browse','install','restore','updates','mock')) { $buttons[$key].Text = $labels[$i]; $i++ }
     # Avoid recreating the visible WinForms window handle during language changes.
     $rtl = if ($fa) { [Windows.Forms.RightToLeft]::Yes } else { [Windows.Forms.RightToLeft]::No }
     # Keep control handles and layout stable when switching languages.
@@ -237,6 +237,8 @@ function Update-ActionButtons {
     $buttons.install.Enabled = $false
     $buttons.restore.Enabled = $false
     $buttons.updates.Enabled = $false
+    # Explicitly non-privileged diagnostic only; no install/restore arguments exist.
+    $buttons.mock.Enabled = (-not $SelfTest -and (Test-Path -LiteralPath (Join-Path $PSScriptRoot 'Invoke-MockHelperGuiTest.ps1') -PathType Leaf))
 }
 $list.Add_SelectedIndexChanged({ Update-ActionButtons })
 Update-ActionButtons
@@ -254,6 +256,23 @@ $buttons.browse.Add_Click({
 })
 $buttons.install.Add_Click({ Invoke-Catalog $false })
 $buttons.restore.Add_Click({ Invoke-Catalog $true })
+$buttons.mock.Add_Click({
+    try {
+        $buttons.mock.Enabled = $false
+        $statusLabel.Text = if ($lang.SelectedIndex -eq 1) { 'در حال آزمایش ارتباط محلی با Mock Helper...' } else { 'Testing local Mock Helper communication...' }
+        $form.Refresh()
+        $language = if ($lang.SelectedIndex -eq 1) { 'fa' } else { 'en' }
+        $result = & "$PSScriptRoot/Invoke-MockHelperGuiTest.ps1" -Language $language
+        foreach ($line in $result.Output) { Write-InstallerLog "$line" }
+        Write-InstallerLog $result.Message
+        $statusLabel.Text = $result.Message
+    } catch {
+        Write-InstallerLog "MOCK HELPER GUI TEST FAILED: $($_.Exception.Message)"
+        $statusLabel.Text = if ($lang.SelectedIndex -eq 1) { 'آزمایش ارتباط ناموفق بود؛ جزئیات در گزارش ثبت شد.' } else { 'Mock Helper test failed; see diagnostic log.' }
+    } finally {
+        Update-ActionButtons
+    }
+})
 $buttons.updates.Add_Click({
     Write-InstallerLog "BLOCKED: online apply is disabled pending signed update verification."
     return
