@@ -24,6 +24,7 @@ Status: EXPERIMENTAL / NOT PRODUCTION-AUTHORIZED. The native rename and delete p
 - Includes an experimental `HandleRelativeCatalogRecovery` that authenticates journal/commit records through an injected verifier and recovers journaled-no-stage, prepared, original-moved, target-removed, replaced-uncommitted, and committed-cleanup states using only relative operations.
 - Adds `LocalAuthenticatedTransactionAdapter`, which binds the transaction and recovery engines to `LocalAuthenticatedRecordStore` using the current Windows user's LocalAppData DPAPI key store. The catalog directory is never used as the key-store location.
 - Adds real Windows DPAPI integration tests: key creation/reload, HMAC record verification, wrong-token rejection, tamper rejection, interrupted prepared-state recovery, successful install, and clean-state idempotency.
+- Hardens the DPAPI key store: the key directory and file must be owned by the current Windows user, have protected DACLs with only that user's Full Control ACE, and must not be reparse points. Key reads are bounded and use a retained read handle with a single-hard-link identity check.
 - Includes isolated tests for relative create-new and collision refusal, flush/read-back, exclusive lock contention and release, cross-directory rename, destination collision/no-replace, wrong identity, traversal, hard links, reparse points where symlink creation is permitted, deletion, and preventing parent-directory rename while handles are retained.
 - Includes transaction tests for successful install, interrupted backup-pair repair, and fault injection after journal creation, stage flush, original-to-rollback rename, stage-to-target rename, commit-record creation, rollback cleanup, and journal cleanup.
 - Includes authenticated HMAC test records and recovery tests for each recoverable state, including a second interruption after deleting an uncommitted target and idempotent restart.
@@ -43,8 +44,8 @@ The Win32 absolute-path form also succeeded, but it does not provide the same di
 - Windows Server 2022 CI: passed.
 - Windows Server 2025 CI: passed.
 - Previous native transaction/recovery matrix: https://github.com/coolboysalam/OrcaSlicer-Persian-Help/actions/runs/49089716045
-- Latest DPAPI-backed adapter matrix (Windows Server 2022 and 2025): https://github.com/coolboysalam/OrcaSlicer-Persian-Help/actions/runs/49090319288
-- Both Windows Server 2022 and 2025 runners passed the create/read/lock, same-handle mutation validation, transaction, authenticated recovery, DPAPI-backed adapter, crash-boundary, and namespace harness.
+- Latest DPAPI-backed adapter plus key-store owner/ACL/hard-link validation matrix (Windows Server 2022 and 2025): https://github.com/coolboysalam/OrcaSlicer-Persian-Help/actions/runs/49090462101
+- Both Windows Server 2022 and 2025 runners passed the create/read/lock, same-handle mutation validation, transaction, authenticated recovery, DPAPI-backed adapter, key-store ACL/owner checks, crash-boundary, and namespace harness.
 - Both runners compiled the harness, passed the Win32/native parameter diagnostic, and passed the isolated namespace tests.
 
 ## Important limitations
@@ -59,7 +60,7 @@ The Win32 absolute-path form also succeeded, but it does not provide the same di
 
 ## Next mandatory work
 
-1. Harden and independently review the DPAPI key-store ACL, owner, reparse-point, hard-link, and same-user tampering assumptions; run the existing cross-user isolation test.
+1. Add explicit negative tests for key-store ACL tampering and hard-link substitution; run the existing cross-user isolation test and verify behavior when the elevated helper loads the caller's Windows profile.
 2. Complete Windows client compatibility testing (Windows 10 and 11 disposable VMs) for the Native API calls, DPAPI profile loading, and filesystem behavior.
 3. Integrate the authenticated adapter with the actual installer only after ACL, ownership, manifest-pin, and client-Windows compatibility reviews.
 4. Add hard process-termination and VM power-loss tests after every namespace mutation; preserve evidence on ambiguous states.
