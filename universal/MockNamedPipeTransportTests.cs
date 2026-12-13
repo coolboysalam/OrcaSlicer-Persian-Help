@@ -275,6 +275,110 @@ internal static class MockNamedPipeTransportTests
         public override void Write(byte[] buffer, int offset, int count) { throw new NotSupportedException(); }
     }
 
+    private static void StartSilentServer(string pipeName, int holdMilliseconds, out Thread thread, out Exception failure)
+    {
+        failure = null;
+        Exception captured = null;
+        thread = new Thread(delegate()
+        {
+            try
+            {
+                using (WindowsIdentity identity = WindowsIdentity.GetCurrent())
+                using (var server = new NamedPipeServerStream(pipeName, PipeDirection.InOut, 1,
+                    PipeTransmissionMode.Byte, PipeOptions.None, 4096, 4096,
+                    MockNamedPipeServer.CreateRestrictedPipeSecurity(identity.User.Value)))
+                {
+                    server.WaitForConnection();
+                    MockNamedPipeServer.ReadFrame(server);
+                    Thread.Sleep(holdMilliseconds);
+                }
+            }
+            catch (Exception ex) { captured = ex; }
+        });
+        thread.IsBackground = true;
+        thread.Start();
+        failure = captured;
+    }
+
+    private static void RunTimeoutAndCancellationTests(string request)
+    {
+        string timeoutPipe = "OrcaPersianHelp.Timeout." + Guid.NewGuid().ToString("N");
+        Exception ignored;
+        Thread timeoutServer;
+        StartSilentServer(timeoutPipe, 1200, out timeoutServer, out ignored);
+        bool timedOut = false;
+        string response;
+        try
+        {
+            MockNamedPipeServer.SendAndReceive(timeoutPipe, request, 200, CancellationToken.None, out response);
+        }
+        catch (TimeoutException) { timedOut = true; }
+        if (!timedOut) throw new Exception("Response timeout was not enforced.");
+        if (!timeoutServer.Join(4000)) throw new Exception("Silent timeout server did not stop.");
+        Console.WriteLine("PASS bounded response timeout");
+
+        string cancelPipe = "OrcaPersianHelp.Cancel." + Guid.NewGuid().ToString("N");
+        Thread cancelServer;
+        StartSilentServer(cancelPipe, 1200, out cancelServer, out ignored);
+        using (var cancellation = new CancellationTokenSource())
+        {
+            Thread cancelTrigger = new Thread(delegate()
+            {
+                Thread.Sleep(250);
+                cancellation.Cancel();
+            });
+            cancelTrigger.IsBackground = true;
+            cancelTrigger.Start();
+            bool cancelled = false;
+            try
+            {
+                MockNamedPipeServer.SendAndReceive(cancelPipe, request, 5000, cancellation.Token, out response);
+            }
+            catch (OperationCanceledException) { cancelled = true; }
+            if (!cancelled) throw new Exception("Pipe response cancellation was not observed.");
+            if (!cancelServer.Join(4000)) throw new Exception("Silent cancellation server did not stop.");
+        }
+        Console.WriteLine("PASS response wait cancellation");
+    }
+
+    private static void RunLiveMismatchedResponseTest(string request)
+    {
+        string pipeName = "OrcaPersianHelp.BadResponse." + Guid.NewGuid().ToString("N");
+        string invalidResponse = "{\\"protocolVersion\\":1,\\"requestId\\":\\"aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa\\"," +
+            "\\"operation\\":\\"install\\",\\"status\\":\\"not-ready\\",\\"diagnosticCode\\":\\"transaction-not-ready\\"}";
+        Exception serverFailure = null;
+        var thread = new Thread(delegate()
+        {
+            try
+            {
+                using (WindowsIdentity identity = WindowsIdentity.GetCurrent())
+                using (var server = new NamedPipeServerStream(pipeName, PipeDirection.InOut, 1,
+                    PipeTransmissionMode.Byte, PipeOptions.None, 4096, 4096,
+                    MockNamedPipeServer.CreateRestrictedPipeSecurity(identity.User.Value)))
+                {
+                    server.WaitForConnection();
+                    MockNamedPipeServer.ReadFrame(server);
+                    MockNamedPipeServer.WriteFrame(server, invalidResponse);
+                }
+            }
+            catch (Exception ex) { serverFailure = ex; }
+        });
+        thread.IsBackground = true;
+        thread.Start();
+
+        bool rejected = false;
+        try
+        {
+            MockNamedPipeServer.SendAndReceiveValidated(pipeName, request,
+                new Guid("123e4567-e89b-12d3-a456-426614174000"), "install", 3000, CancellationToken.None);
+        }
+        catch (FormatException) { rejected = true; }
+        if (!thread.Join(4000)) throw new Exception("Invalid-response server did not stop.");
+        if (serverFailure != null) throw new Exception("Invalid-response server failed.", serverFailure);
+        if (!rejected) throw new Exception("Mismatched live response was accepted.");
+        Console.WriteLine("PASS reject mismatched response over live pipe");
+    }
+
     private static int Main()
     {
         string pipeName = "OrcaPersianHelp.Mock." + Guid.NewGuid().ToString("N");
@@ -293,6 +397,8 @@ internal static class MockNamedPipeTransportTests
             if (!replay.TryAccept("one-time-nonce") || replay.TryAccept("one-time-nonce"))
                 throw new Exception("Nonce replay guard failed.");
             Console.WriteLine("PASS nonce replay guard");
+            RunTimeoutAndCancellationTests(request);
+            RunLiveMismatchedResponseTest(request);
 
             var server = new MockNamedPipeServer(pipeName);
             Exception serverFailure = null;
