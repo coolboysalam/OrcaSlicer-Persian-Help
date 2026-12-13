@@ -1,6 +1,7 @@
 using System;
 using System.IO;
 using System.Runtime.InteropServices;
+using System.Security.Cryptography;
 
 internal static class HandleRelativeNamespaceTests
 {
@@ -60,9 +61,117 @@ internal static class HandleRelativeNamespaceTests
         Console.WriteLine("HANDLE_RELATIVE_TRANSACTION_STATE_TESTS_PASS");
     }
 
+
+    private static string HashText(string value)
+    {
+        using (var sha = SHA256.Create())
+            return BitConverter.ToString(sha.ComputeHash(System.Text.Encoding.UTF8.GetBytes(value))).Replace("-", "");
+    }
+
+    private static byte[] TestRecord(string type, string version, string token, string originalHash, string nextHash)
+    {
+        return System.Text.Encoding.ASCII.GetBytes("TEST|" + type + "|" + version + "|" + token + "|" +
+            originalHash + "|" + nextHash);
+    }
+
+    private static string[] FilesWithSuffix(string directory, string suffix)
+    {
+        string[] all = Directory.GetFiles(directory);
+        var selected = new System.Collections.Generic.List<string>();
+        foreach (string path in all) if (path.EndsWith(suffix, StringComparison.OrdinalIgnoreCase)) selected.Add(path);
+        return selected.ToArray();
+    }
+
+    private static void TestHandleRelativeTransaction()
+    {
+        string root = Path.Combine(Path.GetTempPath(), "oph-transaction-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(root);
+        try
+        {
+            string target = "catalog.mo";
+            string original = "original catalog bytes";
+            string next = "new verified catalog bytes";
+            File.WriteAllText(Path.Combine(root, target), original);
+            HandleRelativeCatalogTransaction.Execute(root, target, "2.5.3",
+                System.Text.Encoding.UTF8.GetBytes(next), TestRecord);
+            Check(File.ReadAllText(Path.Combine(root, target)) == next, "Transaction did not install the new catalog.");
+            Check(File.ReadAllText(Path.Combine(root, target + ".universal-2.5.3.previous")) == original,
+                "Transaction did not preserve the original backup.");
+            Check(!File.Exists(Path.Combine(root, target + ".universal.journal")),
+                "Successful transaction left an active journal.");
+            Check(FilesWithSuffix(root, ".rollback").Length == 0 &&
+                FilesWithSuffix(root, ".stage").Length == 0, "Successful transaction left staging residue.");
+            Check(FilesWithSuffix(root, ".commit").Length == 1, "Successful transaction omitted commit evidence.");
+
+            string crashRoot = Path.Combine(root, "crash-after-move");
+            Directory.CreateDirectory(crashRoot);
+            File.WriteAllText(Path.Combine(crashRoot, target), original);
+            bool injected = false;
+            try
+            {
+                HandleRelativeCatalogTransaction.Execute(crashRoot, target, "2.5.3",
+                    System.Text.Encoding.UTF8.GetBytes(next), TestRecord,
+                    point => { if (point == "after-original-to-rollback") throw new IOException("simulated crash"); });
+            }
+            catch (IOException) { injected = true; }
+            Check(injected, "Fault injection did not stop after original-to-rollback.");
+            string[] movedRollback = FilesWithSuffix(crashRoot, ".rollback");
+            string[] movedStage = FilesWithSuffix(crashRoot, ".stage");
+            Check(!File.Exists(Path.Combine(crashRoot, target)) && movedRollback.Length == 1 &&
+                movedStage.Length == 1 && File.Exists(Path.Combine(crashRoot, target + ".universal.journal")),
+                "Original-moved crash evidence is incomplete.");
+            Check(HandleRelativeTransactionState.Classify(HashText(original), HashText(next), null,
+                HashText(next), HashText(original), true, false, false) ==
+                HandleRelativeTransactionState.State.OriginalMoved, "Original-moved crash state was not classified.");
+
+            string replacedRoot = Path.Combine(root, "crash-after-replace");
+            Directory.CreateDirectory(replacedRoot);
+            File.WriteAllText(Path.Combine(replacedRoot, target), original);
+            injected = false;
+            try
+            {
+                HandleRelativeCatalogTransaction.Execute(replacedRoot, target, "2.5.3",
+                    System.Text.Encoding.UTF8.GetBytes(next), TestRecord,
+                    point => { if (point == "after-stage-to-target") throw new IOException("simulated crash"); });
+            }
+            catch (IOException) { injected = true; }
+            Check(injected && File.ReadAllText(Path.Combine(replacedRoot, target)) == next &&
+                FilesWithSuffix(replacedRoot, ".rollback").Length == 1 &&
+                File.Exists(Path.Combine(replacedRoot, target + ".universal.journal")),
+                "Replaced-before-commit crash evidence is incomplete.");
+            Check(HandleRelativeTransactionState.Classify(HashText(original), HashText(next), HashText(next),
+                null, HashText(original), true, false, false) ==
+                HandleRelativeTransactionState.State.ReplacedNotCommitted, "Replaced crash state was not classified.");
+
+            string committedRoot = Path.Combine(root, "crash-after-commit");
+            Directory.CreateDirectory(committedRoot);
+            File.WriteAllText(Path.Combine(committedRoot, target), original);
+            injected = false;
+            try
+            {
+                HandleRelativeCatalogTransaction.Execute(committedRoot, target, "2.5.3",
+                    System.Text.Encoding.UTF8.GetBytes(next), TestRecord,
+                    point => { if (point == "after-commit-record") throw new IOException("simulated crash"); });
+            }
+            catch (IOException) { injected = true; }
+            Check(injected && File.ReadAllText(Path.Combine(committedRoot, target)) == next &&
+                FilesWithSuffix(committedRoot, ".rollback").Length == 1 &&
+                FilesWithSuffix(committedRoot, ".commit").Length == 1 &&
+                File.Exists(Path.Combine(committedRoot, target + ".universal.journal")),
+                "Committed-cleanup-pending evidence is incomplete.");
+            Check(HandleRelativeTransactionState.Classify(HashText(original), HashText(next), HashText(next),
+                null, HashText(original), true, true, true) ==
+                HandleRelativeTransactionState.State.CommittedCleanupPending,
+                "Committed cleanup-pending state was not classified.");
+            Console.WriteLine("HANDLE_RELATIVE_TRANSACTION_EXECUTION_TESTS_PASS");
+        }
+        finally { try { Directory.Delete(root, true); } catch { } }
+    }
+
     private static int Main()
     {
         TestTransactionStates();
+        TestHandleRelativeTransaction();
         string root = Path.Combine(Path.GetTempPath(), "oph-handle-relative-" + Guid.NewGuid().ToString("N"));
         string sourceDir = Path.Combine(root, "source");
         string destinationDir = Path.Combine(root, "destination");
