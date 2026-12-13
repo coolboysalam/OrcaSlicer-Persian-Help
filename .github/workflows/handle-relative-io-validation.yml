@@ -25,6 +25,7 @@ jobs:
             (Join-Path $root "ProtectedPathValidator.cs"),
             (Join-Path $root "DirectoryProtection.cs"),
             (Join-Path $root "HandleRelativeNamespace.cs"),
+            (Join-Path $root "HandleRelativeTransactionState.cs"),
             (Join-Path $root "HandleRelativeNamespaceTests.cs")
           )
           & $csc /nologo /target:exe /platform:x64 /main:HandleRelativeNamespaceTests "/out:$exe" @sources
