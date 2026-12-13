@@ -1,7 +1,7 @@
 name: Universal V4 validation - authenticated commit assertion fix
 on:
   push:
-    branches: [universal-v4]
+    branches: [universal-v4, step-7-42-handle-relative-io]
   workflow_dispatch:
 permissions:
   contents: read
