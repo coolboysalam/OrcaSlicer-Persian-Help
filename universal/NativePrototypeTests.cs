@@ -27,7 +27,7 @@ internal static class NativePrototypeTests
             });
             return 3;
         }
-        foreach (string point in new[]{"after-backup","before-replace","after-replace","after-verification","before-final-cleanup","after-rollback-cleanup"})
+        foreach (string point in new[]{"after-backup","before-replace","after-replace","after-verification","after-commit-marker","before-final-cleanup","after-rollback-cleanup"})
         {
             string fixture = Path.Combine(Path.GetTempPath(),Guid.NewGuid().ToString("N"));
             Directory.CreateDirectory(fixture);
@@ -45,7 +45,7 @@ internal static class NativePrototypeTests
                 Check(File.Exists(target+".universal.journal"));
                 var expected = point == "after-backup" ? TransactionRecovery.State.RolledBackOrUnchanged :
                     point == "before-replace" ? TransactionRecovery.State.Prepared :
-                    point == "after-rollback-cleanup" ? TransactionRecovery.State.Ambiguous : TransactionRecovery.State.Replaced;
+                    (point == "after-commit-marker" || point == "before-final-cleanup" || point == "after-rollback-cleanup") ? TransactionRecovery.State.Committed : TransactionRecovery.State.Replaced;
                 Check(TransactionRecovery.Inspect(target,"2.5.3") == expected);
                 Reject(() => NativeCatalogTransaction.Execute(target,"2.5.3",Encoding.ASCII.GetBytes("translated"),false));
                 Check(File.Exists(target+".universal.journal"));
