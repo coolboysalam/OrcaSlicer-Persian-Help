@@ -134,6 +134,11 @@ internal sealed class MockNamedPipeServer
 }
 
 
+
+internal static class MockNamedPipeTransportTests
+{
+
+
     private static void AssertFrameRejected(string name, byte[] bytes)
     {
         try
@@ -193,8 +198,6 @@ internal sealed class MockNamedPipeServer
         public override void Write(byte[] buffer, int offset, int count) { throw new NotSupportedException(); }
     }
 
-internal static class MockNamedPipeTransportTests
-{
     private static int Main()
     {
         string pipeName = "OrcaPersianHelp.Mock." + Guid.NewGuid().ToString("N");
