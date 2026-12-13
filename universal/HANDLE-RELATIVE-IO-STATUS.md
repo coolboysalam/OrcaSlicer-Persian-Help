@@ -82,10 +82,17 @@ Added [WINDOWS-CLIENT-ACCEPTANCE.md](WINDOWS-CLIENT-ACCEPTANCE.md), a controlled
 - Added the protocol contract test step to Windows Server 2022/2025 CI. Latest run passed on both Windows Server 2022 and 2025, including the strict protocol-contract step: https://github.com/coolboysalam/OrcaSlicer-Persian-Help/actions/runs/49096235839. Each runner reported 13 protocol-contract cases passed and 0 failed.
 - This is schema validation only, not authenticated IPC. It does not implement a named pipe, nonce replay cache, client-token inspection, signer validation, helper launch, or privileged operation. Those remain separate mandatory gates.
 
+## Non-privileged named-pipe mock transport
+
+- Added [MockNamedPipeTransportTests.cs](MockNamedPipeTransportTests.cs), a test-only local named-pipe server/client using an explicit protected DACL for the current user and LocalSystem, client SID impersonation check, bounded length-prefixed UTF-8 frames, strict request parsing, and a one-time nonce replay guard.
+- Added [Test-MockNamedPipeTransport.ps1](Test-MockNamedPipeTransport.ps1) to compile and run the mock transport without elevation.
+- Added the mock transport test to Windows Server 2022/2025 CI. Run: https://github.com/coolboysalam/OrcaSlicer-Persian-Help/actions/runs/49096571899 (running at the time of this update).
+- This is a same-user mock proof only. It is not connected to `Universal-GUI.ps1` or `PrivilegedHelper.exe`. It does not yet reject remote pipe clients at the native pipe-creation boundary, test alternate-user denial, authenticate a signed helper binary, or authorize privileged writes. Do not treat it as production IPC.
+
 ## Next mandatory work
 
 1. Execute [WINDOWS-CLIENT-ACCEPTANCE.md](WINDOWS-CLIENT-ACCEPTANCE.md) on disposable Windows 10/11 VMs, including same-user UAC profile continuity and hard process-termination recovery. CI on Windows Server 2022/2025 is not a substitute for this client-OS validation.
 2. Complete Windows client compatibility testing (Windows 10 and 11 disposable VMs) for the Native API calls, DPAPI profile loading, and filesystem behavior.
-3. Implement and independently review the authenticated GUI/helper IPC transport described in [GUI-HELPER-PROTOCOL.md](GUI-HELPER-PROTOCOL.md), initially against a non-privileged mock helper only. The request schema prototype is not an IPC security boundary. Keep the production helper disconnected.
+3. Complete remote-client rejection, alternate-user denial, named-pipe DACL review, nonce replay handling across server restarts, and response validation for the mock transport. Then independently review the authenticated GUI/helper IPC transport described in [GUI-HELPER-PROTOCOL.md](GUI-HELPER-PROTOCOL.md). Keep the production helper disconnected.
 4. Add hard process-termination and VM power-loss tests after every namespace mutation; preserve evidence on ambiguous states.
 5. Complete signing, trusted-manifest pinning, and the production release gate.
