@@ -74,8 +74,12 @@ internal static class NativePrototypeTests
                 string installedHash;
                 using (var sha = SHA256.Create())
                     installedHash = BitConverter.ToString(sha.ComputeHash(installedBytes)).Replace("-","");
-                string[] commitFields = CommitMarker.Decode(File.ReadAllBytes(commitPath));
-                Check(commitFields[1] == version && commitFields[3] == installedHash);
+                byte[] commitRecord = File.ReadAllBytes(commitPath);
+                string[] commitFields = AuthenticatedTransactionRecord.DecodeFields(commitRecord);
+                Check(commitFields[1] == "COMMIT" && commitFields[3] == version &&
+                    commitFields[6] == installedHash &&
+                    LocalAuthenticatedRecordStore.Verify(null,commitRecord,"COMMIT",commitFields[3],
+                        commitFields[4],commitFields[5],commitFields[6]));
                 NativeCatalogTransaction.Execute(target,version,payload,false);
                 Check(System.Linq.Enumerable.SequenceEqual(File.ReadAllBytes(target+".universal-"+version+".previous"),original));
                 NativeCatalogTransaction.Execute(target,version,null,true);
