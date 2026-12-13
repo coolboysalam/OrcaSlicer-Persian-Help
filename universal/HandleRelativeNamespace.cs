@@ -4,15 +4,13 @@ using System.Runtime.InteropServices;
 using System.ComponentModel;
 using Microsoft.Win32.SafeHandles;
 
-// Experimental Windows-only namespace operations.
-// The operation is relative to a retained directory HANDLE and acts on an
-// already-open file HANDLE. It is not wired to the privileged installer.
+// Experimental Windows-only, handle-relative cross-directory namespace operations.
+// Source and destination directories are retained independently; this is not
+// connected to the privileged installer and is not production authorization.
 internal sealed class HandleRelativeNamespace : IDisposable
 {
     private const uint GenericRead = 0x80000000;
     private const uint DeleteAccess = 0x00010000;
-    private const uint FileListDirectory = 0x00000001;
-    private const uint FileAddFile = 0x00000002;
     private const uint FileTraverse = 0x00000020;
     private const uint ReadAttributes = 0x00000080;
     private const uint ShareReadWrite = 0x00000003;
@@ -44,42 +42,38 @@ internal sealed class HandleRelativeNamespace : IDisposable
     private static extern bool SetFileInformationByHandle(SafeFileHandle handle, int informationClass,
         IntPtr information, uint size);
 
-    private readonly string directoryPath;
-    private readonly SafeFileHandle directoryHandle;
-    private readonly string directoryIdentity;
+    private readonly string sourceDirectoryPath;
+    private readonly string destinationDirectoryPath;
+    private readonly SafeFileHandle sourceDirectoryHandle;
+    private readonly SafeFileHandle destinationDirectoryHandle;
+    private readonly string sourceDirectoryIdentity;
+    private readonly string destinationDirectoryIdentity;
 
-    internal HandleRelativeNamespace(string trustedDirectory)
+    internal HandleRelativeNamespace(string trustedSourceDirectory, string trustedDestinationDirectory)
     {
-        if (String.IsNullOrWhiteSpace(trustedDirectory))
-            throw new ArgumentException("A trusted directory is required.", "trustedDirectory");
-        directoryPath = Path.GetFullPath(trustedDirectory);
-        // FILE_ADD_FILE is required by FileRenameInfo when RootDirectory is supplied.
-        // Omitting FILE_SHARE_DELETE prevents the held directory itself being renamed/deleted.
-        directoryHandle = CreateFile(directoryPath, FileListDirectory | FileAddFile | FileTraverse | ReadAttributes,
-            ShareReadWrite, IntPtr.Zero, OpenExisting,
-            BackupSemantics | OpenReparsePoint, IntPtr.Zero);
-        if (directoryHandle.IsInvalid)
-        {
-            int error = Marshal.GetLastWin32Error();
-            directoryHandle.Dispose();
-            throw new Win32Exception(error);
-        }
+        if (String.IsNullOrWhiteSpace(trustedSourceDirectory) || String.IsNullOrWhiteSpace(trustedDestinationDirectory))
+            throw new ArgumentException("Trusted source and destination directories are required.");
+        sourceDirectoryPath = Path.GetFullPath(trustedSourceDirectory);
+        destinationDirectoryPath = Path.GetFullPath(trustedDestinationDirectory);
 
+        sourceDirectoryHandle = OpenDirectory(sourceDirectoryPath);
         try
         {
-            directoryIdentity = ReadDirectoryIdentity(directoryHandle);
-            RevalidateDirectory();
+            destinationDirectoryHandle = OpenDirectory(destinationDirectoryPath);
+            sourceDirectoryIdentity = ReadDirectoryIdentity(sourceDirectoryHandle);
+            destinationDirectoryIdentity = ReadDirectoryIdentity(destinationDirectoryHandle);
+            RevalidateDirectories();
         }
         catch
         {
-            directoryHandle.Dispose();
+            sourceDirectoryHandle.Dispose();
             throw;
         }
     }
 
     internal static string GetFileIdentity(string path)
     {
-        using (SafeFileHandle handle = OpenRegularFile(path))
+        using (SafeFileHandle handle = OpenRegularFile(path, GenericRead))
             return HardLinkValidator.RequireSingleLink(handle);
     }
 
@@ -87,21 +81,16 @@ internal sealed class HandleRelativeNamespace : IDisposable
     {
         ValidateLeaf(sourceLeaf);
         ValidateLeaf(destinationLeaf);
-        if (String.Equals(sourceLeaf, destinationLeaf, StringComparison.OrdinalIgnoreCase))
-            throw new IOException("Source and destination names are identical.");
         if (String.IsNullOrEmpty(expectedIdentity))
             throw new ArgumentException("Expected file identity is required.", "expectedIdentity");
 
-        RevalidateDirectory();
-        using (SafeFileHandle file = OpenRegularFile(Path.Combine(directoryPath, sourceLeaf), DeleteAccess | GenericRead))
+        RevalidateDirectories();
+        using (SafeFileHandle file = OpenRegularFile(Path.Combine(sourceDirectoryPath, sourceLeaf), DeleteAccess | GenericRead))
         {
             string actualIdentity = HardLinkValidator.RequireSingleLink(file);
             if (!String.Equals(actualIdentity, expectedIdentity, StringComparison.OrdinalIgnoreCase))
                 throw new IOException("Source file identity changed before rename.");
 
-            // For a same-directory rename, the Windows file-system contract requires
-            // RootDirectory=NULL and a simple destination leaf name. The source HANDLE
-            // anchors the object; the retained directory HANDLE prevents parent rename.
             byte[] name = System.Text.Encoding.Unicode.GetBytes(destinationLeaf);
             int rootOffset = IntPtr.Size == 8 ? 8 : 4;
             int lengthOffset = rootOffset + IntPtr.Size;
@@ -111,10 +100,10 @@ internal sealed class HandleRelativeNamespace : IDisposable
             try
             {
                 for (int i = 0; i < total; i++) Marshal.WriteByte(buffer, i, 0);
-                // FILE_RENAME_INFO: ReplaceIfExists=FALSE, RootDirectory=NULL for same-directory rename;
-                // FileNameLength is in bytes, followed by the simple UTF-16 destination leaf.
+                // FILE_RENAME_INFO: target directory is explicitly anchored by
+                // RootDirectory; the new name is a simple leaf relative to that handle.
                 Marshal.WriteByte(buffer, 0, 0);
-                Marshal.WriteIntPtr(buffer, rootOffset, IntPtr.Zero);
+                Marshal.WriteIntPtr(buffer, rootOffset, destinationDirectoryHandle.DangerousGetHandle());
                 Marshal.WriteInt32(buffer, lengthOffset, name.Length);
                 Marshal.Copy(name, 0, IntPtr.Add(buffer, nameOffset), name.Length);
                 if (!SetFileInformationByHandle(file, FileRenameInfo, buffer, (uint)total))
@@ -122,23 +111,22 @@ internal sealed class HandleRelativeNamespace : IDisposable
             }
             finally { Marshal.FreeHGlobal(buffer); }
         }
-        RevalidateDirectory();
+        RevalidateDirectories();
     }
 
-    internal void DeleteByIdentity(string leaf, string expectedIdentity)
+    internal void DeleteByIdentity(string destinationLeaf, string expectedIdentity)
     {
-        ValidateLeaf(leaf);
+        ValidateLeaf(destinationLeaf);
         if (String.IsNullOrEmpty(expectedIdentity))
             throw new ArgumentException("Expected file identity is required.", "expectedIdentity");
 
-        RevalidateDirectory();
-        using (SafeFileHandle file = OpenRegularFile(Path.Combine(directoryPath, leaf), DeleteAccess | GenericRead))
+        RevalidateDirectories();
+        using (SafeFileHandle file = OpenRegularFile(Path.Combine(destinationDirectoryPath, destinationLeaf), DeleteAccess | GenericRead))
         {
             string actualIdentity = HardLinkValidator.RequireSingleLink(file);
             if (!String.Equals(actualIdentity, expectedIdentity, StringComparison.OrdinalIgnoreCase))
                 throw new IOException("File identity changed before delete.");
 
-            // FILE_DISPOSITION_INFO (class 4): BOOLEAN DeleteFile = TRUE.
             IntPtr flag = Marshal.AllocHGlobal(1);
             try
             {
@@ -148,10 +136,26 @@ internal sealed class HandleRelativeNamespace : IDisposable
             }
             finally { Marshal.FreeHGlobal(flag); }
         }
-        RevalidateDirectory();
+        RevalidateDirectories();
     }
 
-    private static SafeFileHandle OpenRegularFile(string path, uint access = GenericRead)
+    private static SafeFileHandle OpenDirectory(string path)
+    {
+        // Traverse + read-attributes is the documented minimal directory-handle
+        // access pattern for resolving a relative rename target.
+        SafeFileHandle handle = CreateFile(path, FileTraverse | ReadAttributes, ShareReadWrite,
+            IntPtr.Zero, OpenExisting, BackupSemantics | OpenReparsePoint, IntPtr.Zero);
+        if (handle.IsInvalid)
+        {
+            int error = Marshal.GetLastWin32Error();
+            handle.Dispose();
+            throw new Win32Exception(error);
+        }
+        try { ReadDirectoryIdentity(handle); return handle; }
+        catch { handle.Dispose(); throw; }
+    }
+
+    private static SafeFileHandle OpenRegularFile(string path, uint access)
     {
         SafeFileHandle handle = CreateFile(path, access, ShareAll, IntPtr.Zero,
             OpenExisting, OpenReparsePoint, IntPtr.Zero);
@@ -163,12 +167,7 @@ internal sealed class HandleRelativeNamespace : IDisposable
             if (error == 3) throw new DirectoryNotFoundException();
             throw new Win32Exception(error);
         }
-
-        try
-        {
-            HardLinkValidator.RequireSingleLink(handle);
-            return handle;
-        }
+        try { HardLinkValidator.RequireSingleLink(handle); return handle; }
         catch { handle.Dispose(); throw; }
     }
 
@@ -183,21 +182,21 @@ internal sealed class HandleRelativeNamespace : IDisposable
         return String.Format("{0:X8}:{1:X8}{2:X8}", info.Volume, info.IndexHigh, info.IndexLow);
     }
 
-    private void RevalidateDirectory()
+    private void RevalidateDirectories()
     {
-        if (directoryHandle == null || directoryHandle.IsInvalid || directoryHandle.IsClosed)
-            throw new IOException("Directory handle is not active.");
-        if (!String.Equals(ReadDirectoryIdentity(directoryHandle), directoryIdentity, StringComparison.Ordinal))
+        if (sourceDirectoryHandle == null || sourceDirectoryHandle.IsInvalid || sourceDirectoryHandle.IsClosed ||
+            destinationDirectoryHandle == null || destinationDirectoryHandle.IsInvalid || destinationDirectoryHandle.IsClosed)
+            throw new IOException("Directory handles are not active.");
+        if (!String.Equals(ReadDirectoryIdentity(sourceDirectoryHandle), sourceDirectoryIdentity, StringComparison.Ordinal) ||
+            !String.Equals(ReadDirectoryIdentity(destinationDirectoryHandle), destinationDirectoryIdentity, StringComparison.Ordinal))
             throw new IOException("Retained directory identity changed.");
 
-        using (SafeFileHandle current = CreateFile(directoryPath, FileListDirectory | FileAddFile | ReadAttributes,
-            ShareReadWrite, IntPtr.Zero, OpenExisting, BackupSemantics | OpenReparsePoint, IntPtr.Zero))
-        {
-            if (current.IsInvalid)
-                throw new Win32Exception(Marshal.GetLastWin32Error());
-            if (!String.Equals(ReadDirectoryIdentity(current), directoryIdentity, StringComparison.Ordinal))
-                throw new IOException("Directory path no longer identifies the retained directory.");
-        }
+        using (SafeFileHandle sourceNow = OpenDirectory(sourceDirectoryPath))
+            if (!String.Equals(ReadDirectoryIdentity(sourceNow), sourceDirectoryIdentity, StringComparison.Ordinal))
+                throw new IOException("Source directory path identity changed.");
+        using (SafeFileHandle destinationNow = OpenDirectory(destinationDirectoryPath))
+            if (!String.Equals(ReadDirectoryIdentity(destinationNow), destinationDirectoryIdentity, StringComparison.Ordinal))
+                throw new IOException("Destination directory path identity changed.");
     }
 
     private static void ValidateLeaf(string leaf)
@@ -211,6 +210,7 @@ internal sealed class HandleRelativeNamespace : IDisposable
 
     public void Dispose()
     {
-        if (directoryHandle != null) directoryHandle.Dispose();
+        if (destinationDirectoryHandle != null) destinationDirectoryHandle.Dispose();
+        if (sourceDirectoryHandle != null) sourceDirectoryHandle.Dispose();
     }
 }
