@@ -27,11 +27,14 @@ jobs:
             (Join-Path $root "HandleRelativeNamespace.cs"),
             (Join-Path $root "HandleRelativeTransactionState.cs"),
             (Join-Path $root "AuthenticatedTransactionRecord.cs"),
+            (Join-Path $root "LocalTransactionKeyStore.cs"),
+            (Join-Path $root "LocalAuthenticatedRecordStore.cs"),
+            (Join-Path $root "LocalAuthenticatedTransactionAdapter.cs"),
             (Join-Path $root "HandleRelativeCatalogTransaction.cs"),
             (Join-Path $root "HandleRelativeCatalogRecovery.cs"),
             (Join-Path $root "HandleRelativeNamespaceTests.cs")
           )
-          & $csc /nologo /target:exe /platform:x64 /main:HandleRelativeNamespaceTests "/out:$exe" @sources
+          & $csc /nologo /target:exe /platform:x64 /main:HandleRelativeNamespaceTests /r:System.Security.dll "/out:$exe" @sources
           if ($LASTEXITCODE) { throw "Handle-relative prototype compilation failed" }
       - name: Run Win32 rename parameter matrix
         shell: pwsh
