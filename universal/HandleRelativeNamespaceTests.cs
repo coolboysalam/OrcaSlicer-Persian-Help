@@ -4,6 +4,10 @@ using System.Runtime.InteropServices;
 
 internal static class HandleRelativeNamespaceTests
 {
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true, EntryPoint = "CreateSymbolicLinkW")]
+    [return: MarshalAs(UnmanagedType.U1)]
+    private static extern bool CreateSymbolicLink(string link, string target, uint flags);
+
     [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true, EntryPoint = "CreateHardLinkW")]
     [return: MarshalAs(UnmanagedType.Bool)]
     private static extern bool CreateHardLink(string link, string existing, IntPtr reserved);
@@ -36,6 +40,11 @@ internal static class HandleRelativeNamespaceTests
 
             using (var ns = new HandleRelativeNamespace(sourceDir, destinationDir))
             {
+                // Retained directory handles omit FILE_SHARE_DELETE, so the trusted
+                // parent cannot be renamed while the namespace capability is alive.
+                MustReject(() => Directory.Move(destinationDir, destinationDir + ".moved"),
+                    "destination directory rename while handle is retained");
+                Check(Directory.Exists(destinationDir), "Retained destination directory moved.");
                 MustReject(() => ns.RenameNoReplace("source.mo", "renamed.mo", new string('0', 40)),
                     "wrong source identity");
                 Check(File.Exists(source) && !File.Exists(destination), "Identity mismatch mutated namespace.");
