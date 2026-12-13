@@ -63,11 +63,11 @@ The Win32 absolute-path form also succeeded, but it does not provide the same di
 
 ## Windows client validation plan
 
-Added [WINDOWS-CLIENT-ACCEPTANCE.md](WINDOWS-CLIENT-ACCEPTANCE.md), a controlled manual test plan for Windows 10 22H2 and a supported Windows 11 client build. It explicitly keeps the helper fail-closed and prohibits real catalog replacement during validation.
+Added [WINDOWS-CLIENT-ACCEPTANCE.md](WINDOWS-CLIENT-ACCEPTANCE.md), a controlled manual test plan for Windows 10 22H2 and a supported Windows 11 client build. Added [Build-HandleRelativeHarness.ps1](Build-HandleRelativeHarness.ps1) to compile the isolated harness locally and [Test-SameUserUacProfile.ps1](Test-SameUserUacProfile.ps1) to compare SID, profile, LocalAppData, and DPAPI key identity before and after same-user UAC elevation. These diagnostics do not access or modify any OrcaSlicer catalog. The helper remains fail-closed.
 
 ## Next mandatory work
 
-1. Execute [WINDOWS-CLIENT-ACCEPTANCE.md](WINDOWS-CLIENT-ACCEPTANCE.md) on disposable Windows 10/11 VMs, including same-user UAC profile continuity and hard process-termination recovery.
+1. Execute [WINDOWS-CLIENT-ACCEPTANCE.md](WINDOWS-CLIENT-ACCEPTANCE.md) on disposable Windows 10/11 VMs, including same-user UAC profile continuity and hard process-termination recovery. CI on Windows Server 2022/2025 is not a substitute for this client-OS validation.
 2. Complete Windows client compatibility testing (Windows 10 and 11 disposable VMs) for the Native API calls, DPAPI profile loading, and filesystem behavior.
 3. Integrate the authenticated adapter with the actual installer only after ACL, ownership, manifest-pin, and client-Windows compatibility reviews.
 4. Add hard process-termination and VM power-loss tests after every namespace mutation; preserve evidence on ambiguous states.
