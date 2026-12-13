@@ -344,8 +344,8 @@ internal static class MockNamedPipeTransportTests
     private static void RunLiveMismatchedResponseTest(string request)
     {
         string pipeName = "OrcaPersianHelp.BadResponse." + Guid.NewGuid().ToString("N");
-        string invalidResponse = "{\\"protocolVersion\\":1,\\"requestId\\":\\"aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa\\"," +
-            "\\"operation\\":\\"install\\",\\"status\\":\\"not-ready\\",\\"diagnosticCode\\":\\"transaction-not-ready\\"}";
+        string invalidResponse = "{\"protocolVersion\":1,\"requestId\":\"aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa\"," +
+            "\"operation\":\"install\",\"status\":\"not-ready\",\"diagnosticCode\":\"transaction-not-ready\"}";
         Exception serverFailure = null;
         var thread = new Thread(delegate()
         {
