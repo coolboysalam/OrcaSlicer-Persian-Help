@@ -265,6 +265,32 @@ internal static class NativePrototypeTests
                 Check(Directory.GetFiles(dir,"*.rollback").Length == 0);
                 Console.WriteLine("FAULT_ROLLBACK_PASS " + point);
             }
+            foreach (string point in new[]{"before-final-cleanup","after-rollback-cleanup"})
+            {
+                string fixture = Path.Combine(dir,Guid.NewGuid().ToString("N"));
+                Directory.CreateDirectory(fixture);
+                string catalog = Path.Combine(fixture,"OrcaSlicer.mo");
+                File.WriteAllBytes(catalog,original);
+                bool injected = false;
+                Reject(() => NativeCatalogTransaction.Execute(catalog,"2.5.3",verified,false, checkpoint => {
+                    if (checkpoint == point) { injected = true; throw new IOException("Simulated process termination: " + point); }
+                }));
+                Check(injected);
+                var state = TransactionRecovery.Inspect(catalog,"2.5.3");
+                if (point == "before-final-cleanup")
+                {
+                    Check(state == TransactionRecovery.State.Replaced);
+                    Check(File.Exists(catalog+".universal.journal"));
+                    Check(Directory.GetFiles(fixture,"*.rollback").Length == 1);
+                }
+                else
+                {
+                    Check(state == TransactionRecovery.State.Ambiguous);
+                    Check(File.Exists(catalog+".universal.journal"));
+                    Check(Directory.GetFiles(fixture,"*.rollback").Length == 0);
+                }
+                Console.WriteLine("FINAL_CLEANUP_RECOVERY_STATE_PASS " + point + " " + state);
+            }
             bool changed = false;
             Reject(() => NativeCatalogTransaction.Execute(target,"2.5.3",verified,false, checkpoint => {
                 if (checkpoint == "before-replace") {
