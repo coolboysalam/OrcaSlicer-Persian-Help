@@ -87,6 +87,8 @@ internal sealed class HandleRelativeNamespace : IDisposable
 
     private readonly string sourceDirectoryPath;
     private readonly string destinationDirectoryPath;
+    private readonly DirectoryProtection sourceAncestryProtection;
+    private readonly DirectoryProtection destinationAncestryProtection;
     private readonly SafeFileHandle sourceDirectoryHandle;
     private readonly SafeFileHandle destinationDirectoryHandle;
     private readonly string sourceDirectoryIdentity;
@@ -99,9 +101,11 @@ internal sealed class HandleRelativeNamespace : IDisposable
         sourceDirectoryPath = Path.GetFullPath(trustedSourceDirectory);
         destinationDirectoryPath = Path.GetFullPath(trustedDestinationDirectory);
 
-        sourceDirectoryHandle = OpenDirectory(sourceDirectoryPath);
+        sourceAncestryProtection = new DirectoryProtection(sourceDirectoryPath);
         try
         {
+            destinationAncestryProtection = new DirectoryProtection(destinationDirectoryPath);
+            sourceDirectoryHandle = OpenDirectory(sourceDirectoryPath);
             destinationDirectoryHandle = OpenDirectory(destinationDirectoryPath);
             sourceDirectoryIdentity = ReadDirectoryIdentity(sourceDirectoryHandle);
             destinationDirectoryIdentity = ReadDirectoryIdentity(destinationDirectoryHandle);
@@ -109,7 +113,10 @@ internal sealed class HandleRelativeNamespace : IDisposable
         }
         catch
         {
-            sourceDirectoryHandle.Dispose();
+            if (destinationDirectoryHandle != null) destinationDirectoryHandle.Dispose();
+            if (sourceDirectoryHandle != null) sourceDirectoryHandle.Dispose();
+            if (destinationAncestryProtection != null) destinationAncestryProtection.Dispose();
+            sourceAncestryProtection.Dispose();
             throw;
         }
     }
@@ -278,6 +285,8 @@ internal sealed class HandleRelativeNamespace : IDisposable
 
     private void RevalidateDirectories()
     {
+        sourceAncestryProtection.Revalidate();
+        destinationAncestryProtection.Revalidate();
         if (sourceDirectoryHandle == null || sourceDirectoryHandle.IsInvalid || sourceDirectoryHandle.IsClosed ||
             destinationDirectoryHandle == null || destinationDirectoryHandle.IsInvalid || destinationDirectoryHandle.IsClosed)
             throw new IOException("Directory handles are not active.");
@@ -306,5 +315,7 @@ internal sealed class HandleRelativeNamespace : IDisposable
     {
         if (destinationDirectoryHandle != null) destinationDirectoryHandle.Dispose();
         if (sourceDirectoryHandle != null) sourceDirectoryHandle.Dispose();
+        if (destinationAncestryProtection != null) destinationAncestryProtection.Dispose();
+        if (sourceAncestryProtection != null) sourceAncestryProtection.Dispose();
     }
 }
