@@ -101,6 +101,29 @@ internal static class NativePrototypeTests
                 throw new IOException("Durable commit marker roundtrip failed.");
         } finally { if(File.Exists(markerPath)) File.Delete(markerPath); }
         Console.WriteLine("COMMIT_MARKER_CODEC_AND_DURABILITY_PASS");
+        string signedOriginal = new string('1',64), signedTarget = new string('2',64);
+        byte[] signedPayload = TransactionRecordSignature.CanonicalPayload("2.5.3",markerToken,signedOriginal,signedTarget);
+        byte[] signature;
+        string publicXml, otherPublicXml;
+        using (var signer = new RSACryptoServiceProvider(2048))
+        {
+            signer.PersistKeyInCsp = false;
+            publicXml = signer.ToXmlString(false);
+            signature = signer.SignData(signedPayload,CryptoConfig.MapNameToOID("SHA256"));
+        }
+        using (var other = new RSACryptoServiceProvider(2048))
+        {
+            other.PersistKeyInCsp = false;
+            otherPublicXml = other.ToXmlString(false);
+        }
+        Check(TransactionRecordSignature.Verify("2.5.3",markerToken,signedOriginal,signedTarget,signature,publicXml));
+        Check(!TransactionRecordSignature.Verify("2.5.2",markerToken,signedOriginal,signedTarget,signature,publicXml));
+        Check(!TransactionRecordSignature.Verify("2.5.3",new string('f',32),signedOriginal,signedTarget,signature,publicXml));
+        Check(!TransactionRecordSignature.Verify("2.5.3",markerToken,signedOriginal,new string('3',64),signature,publicXml));
+        Check(!TransactionRecordSignature.Verify("2.5.3",markerToken,signedOriginal,signedTarget,signature,otherPublicXml));
+        Check(!TransactionRecordSignature.Verify("2.5.3",markerToken,signedOriginal,signedTarget,new byte[]{1,2,3},publicXml));
+        Reject(() => TransactionRecordSignature.CanonicalPayload("2.5.3","../bad",signedOriginal,signedTarget));
+        Console.WriteLine("TRANSACTION_RSA_SIGNATURE_TESTS_PASS");
         TransactionRecovery.SelfTest();
         byte[] helperFixture = Encoding.ASCII.GetBytes("helper fixture");
         string helperPin;
