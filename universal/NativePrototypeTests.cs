@@ -12,6 +12,21 @@ internal static class NativePrototypeTests
     [return: System.Runtime.InteropServices.MarshalAs(System.Runtime.InteropServices.UnmanagedType.U1)]
     static extern bool CreateSymbolicLink(string link, string existing, uint flags);
     static void Check(bool value) { if (!value) throw new Exception("Assertion failed."); }
+    static void CheckPrivateAcl(string path, bool directory)
+    {
+        System.Security.AccessControl.FileSystemSecurity acl = directory
+            ? (System.Security.AccessControl.FileSystemSecurity)Directory.GetAccessControl(path)
+            : File.GetAccessControl(path);
+        Check(acl.AreAccessRulesProtected);
+        var rules = acl.GetAccessRules(true,true,typeof(System.Security.Principal.SecurityIdentifier));
+        Check(rules.Count == 1);
+        string currentSid = System.Security.Principal.WindowsIdentity.GetCurrent().User.Value;
+        var rule = (System.Security.AccessControl.FileSystemAccessRule)rules[0];
+        Check(rule.IdentityReference.Value == currentSid);
+        Check(rule.AccessControlType == System.Security.AccessControl.AccessControlType.Allow);
+        Check((rule.FileSystemRights & System.Security.AccessControl.FileSystemRights.FullControl) ==
+            System.Security.AccessControl.FileSystemRights.FullControl);
+    }
     static void Reject(Action action) {
         try { action(); } catch (InvalidDataException) { return; } catch (IOException) { return; }
         throw new Exception("Expected rejection.");
@@ -28,6 +43,9 @@ internal static class NativePrototypeTests
         string source = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
             "OrcaSlicerPersianHelp","Security","transaction-key.dpapi");
         File.Copy(source,Path.Combine(directory,"protected-key.bin"),true);
+        File.WriteAllText(Path.Combine(directory,"source-key-path.txt"),source,Encoding.UTF8);
+        CheckPrivateAcl(Path.GetDirectoryName(source),true);
+        CheckPrivateAcl(source,false);
         Console.WriteLine("DPAPI_CROSS_USER_PREPARE_PASS");
         return 0;
     }
@@ -37,6 +55,11 @@ internal static class NativePrototypeTests
             "OrcaSlicerPersianHelp","Security");
         Directory.CreateDirectory(root);
         string keyPath = Path.Combine(root,"transaction-key.dpapi");
+        string sourcePath = File.ReadAllText(Path.Combine(directory,"source-key-path.txt"),Encoding.UTF8);
+        bool sourceDenied = false;
+        try { File.ReadAllBytes(sourcePath); }
+        catch (UnauthorizedAccessException) { sourceDenied = true; }
+        Check(sourceDenied);
         File.Copy(Path.Combine(directory,"protected-key.bin"),keyPath,true);
         byte[] before = File.ReadAllBytes(keyPath);
         bool rejected = false;
@@ -190,6 +213,8 @@ internal static class NativePrototypeTests
             {
                 firstKeyId=first.KeyId;
                 firstSecret=(byte[])first.Secret.Clone();
+                CheckPrivateAcl(keyFixture,true);
+                CheckPrivateAcl(Path.Combine(keyFixture,"transaction-key.dpapi"),false);
             }
             using (LocalTransactionKey second = LocalTransactionKeyStore.LoadOrCreate(keyFixture))
             {
