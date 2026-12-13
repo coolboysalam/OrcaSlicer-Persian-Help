@@ -70,10 +70,23 @@ internal static class HandleRelativeNamespaceTests
             return BitConverter.ToString(sha.ComputeHash(System.Text.Encoding.UTF8.GetBytes(value))).Replace("-", "");
     }
 
+    private static readonly byte[] TestSecret = new byte[] {
+        1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,
+        17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32
+    };
+    private const string TestKeyId = "0123456789abcdef0123456789abcdef";
+
     private static byte[] TestRecord(string type, string version, string token, string originalHash, string nextHash)
     {
-        return System.Text.Encoding.ASCII.GetBytes("TEST|" + type + "|" + version + "|" + token + "|" +
-            originalHash + "|" + nextHash);
+        return AuthenticatedTransactionRecord.Encode(type, TestKeyId, version, token,
+            originalHash, nextHash, TestSecret);
+    }
+
+    private static bool VerifyTestRecord(byte[] record, string type, string version,
+        string token, string originalHash, string nextHash)
+    {
+        return AuthenticatedTransactionRecord.Verify(record, type, TestKeyId, version,
+            token, originalHash, nextHash, TestSecret);
     }
 
     private static string[] FilesWithSuffix(string directory, string suffix)
