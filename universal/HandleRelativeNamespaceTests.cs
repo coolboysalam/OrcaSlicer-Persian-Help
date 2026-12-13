@@ -55,7 +55,7 @@ internal static class HandleRelativeNamespaceTests
         expect(HandleRelativeTransactionState.Classify(original,next,next,null,original,true,true,false),
             HandleRelativeTransactionState.State.Ambiguous,"invalid commit record");
         expect(HandleRelativeTransactionState.Classify(original,next,null,null,original,true,false,false),
-            HandleRelativeTransactionState.State.Ambiguous,"missing stage after original moved");
+            HandleRelativeTransactionState.State.TargetRemovedForRollback,"missing stage after original moved");
         expect(HandleRelativeTransactionState.Classify(original,next,original,null,null,true,false,false),
             HandleRelativeTransactionState.State.JournaledNoStage,"journal without stage");
         expect(HandleRelativeTransactionState.Classify(original,original,original,null,null,false,false,false),
