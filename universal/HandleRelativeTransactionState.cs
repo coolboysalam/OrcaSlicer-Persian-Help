@@ -9,6 +9,7 @@ internal static class HandleRelativeTransactionState
     internal enum State
     {
         NoTransaction,
+        JournaledNoStage,
         Prepared,
         OriginalMoved,
         ReplacedNotCommitted,
@@ -54,6 +55,10 @@ internal static class HandleRelativeTransactionState
         if (commitPresent && commitValid && Same(targetHash, nextHash) &&
             stageHash == null && (rollbackHash == null || Same(rollbackHash, originalHash)))
             return State.CommittedCleanupPending;
+
+        if (!commitPresent && !commitValid &&
+            Same(targetHash, originalHash) && stageHash == null && rollbackHash == null)
+            return State.JournaledNoStage;
 
         if (!commitPresent && !commitValid &&
             Same(targetHash, originalHash) && Same(stageHash, nextHash) && rollbackHash == null)
