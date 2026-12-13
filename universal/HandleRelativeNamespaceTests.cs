@@ -281,7 +281,62 @@ internal static class HandleRelativeNamespaceTests
                 null, null, false, true, true) ==
                 HandleRelativeTransactionState.State.CommittedClean,
                 "Clean committed state was not classified.");
+
+            Check(HandleRelativeCatalogRecovery.Recover(journalRoot, target, "2.5.3", VerifyTestRecord) ==
+                HandleRelativeCatalogRecovery.Result.JournaledNoStageCleared &&
+                File.ReadAllText(Path.Combine(journalRoot, target)) == original &&
+                !File.Exists(Path.Combine(journalRoot, target + ".universal.journal")),
+                "Journaled-no-stage recovery failed.");
+
+            Check(HandleRelativeCatalogRecovery.Recover(stageRoot, target, "2.5.3", VerifyTestRecord) ==
+                HandleRelativeCatalogRecovery.Result.PreparedCleared &&
+                File.ReadAllText(Path.Combine(stageRoot, target)) == original &&
+                FilesWithSuffix(stageRoot, ".stage").Length == 0 &&
+                !File.Exists(Path.Combine(stageRoot, target + ".universal.journal")),
+                "Prepared-state recovery failed.");
+
+            Check(HandleRelativeCatalogRecovery.Recover(crashRoot, target, "2.5.3", VerifyTestRecord) ==
+                HandleRelativeCatalogRecovery.Result.OriginalRestored &&
+                File.ReadAllText(Path.Combine(crashRoot, target)) == original &&
+                FilesWithSuffix(crashRoot, ".rollback").Length == 0 &&
+                FilesWithSuffix(crashRoot, ".stage").Length == 0,
+                "Original-moved recovery failed.");
+
+            bool recoveryInterrupted = false;
+            try
+            {
+                HandleRelativeCatalogRecovery.Recover(replacedRoot, target, "2.5.3", VerifyTestRecord,
+                    point => { if (point == "after-uncommitted-target-delete") throw new IOException("simulated recovery crash"); });
+            }
+            catch (IOException) { recoveryInterrupted = true; }
+            Check(recoveryInterrupted && !File.Exists(Path.Combine(replacedRoot, target)) &&
+                FilesWithSuffix(replacedRoot, ".rollback").Length == 1,
+                "Recovery target-delete fault injection failed.");
+            Check(HandleRelativeCatalogRecovery.Recover(replacedRoot, target, "2.5.3", VerifyTestRecord) ==
+                HandleRelativeCatalogRecovery.Result.OriginalRestored &&
+                File.ReadAllText(Path.Combine(replacedRoot, target)) == original &&
+                !File.Exists(Path.Combine(replacedRoot, target + ".universal.journal")),
+                "Idempotent recovery after target deletion failed.");
+
+            Check(HandleRelativeCatalogRecovery.Recover(committedRoot, target, "2.5.3", VerifyTestRecord) ==
+                HandleRelativeCatalogRecovery.Result.CommittedCleanupCompleted &&
+                File.ReadAllText(Path.Combine(committedRoot, target)) == next &&
+                FilesWithSuffix(committedRoot, ".rollback").Length == 0 &&
+                !File.Exists(Path.Combine(committedRoot, target + ".universal.journal")),
+                "Committed cleanup recovery failed.");
+
+            Check(HandleRelativeCatalogRecovery.Recover(cleanupRoot, target, "2.5.3", VerifyTestRecord) ==
+                HandleRelativeCatalogRecovery.Result.CommittedCleanupCompleted &&
+                File.ReadAllText(Path.Combine(cleanupRoot, target)) == next &&
+                !File.Exists(Path.Combine(cleanupRoot, target + ".universal.journal")),
+                "Committed cleanup without rollback recovery failed.");
+
+            Check(HandleRelativeCatalogRecovery.Recover(cleanRoot, target, "2.5.3", VerifyTestRecord) ==
+                HandleRelativeCatalogRecovery.Result.NoPendingTransaction &&
+                File.ReadAllText(Path.Combine(cleanRoot, target)) == next,
+                "Clean-state recovery should be idempotent.");
             Console.WriteLine("HANDLE_RELATIVE_TRANSACTION_EXECUTION_TESTS_PASS");
+            Console.WriteLine("HANDLE_RELATIVE_TRANSACTION_RECOVERY_TESTS_PASS");
         }
         finally { try { Directory.Delete(root, true); } catch { } }
     }
