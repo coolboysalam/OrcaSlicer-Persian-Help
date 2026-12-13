@@ -45,6 +45,17 @@ internal static class HandleRelativeNamespaceTests
                 MustReject(() => Directory.Move(destinationDir, destinationDir + ".moved"),
                     "destination directory rename while handle is retained");
                 Check(Directory.Exists(destinationDir), "Retained destination directory moved.");
+                byte[] stagedBytes = System.Text.Encoding.UTF8.GetBytes("relative-create-write-flush-read");
+                string stagedIdentity = ns.CreateNewFile("stage.tmp", stagedBytes);
+                Check(stagedIdentity == ns.GetIdentity("stage.tmp"), "Created file identity mismatch.");
+                Check(System.Text.Encoding.UTF8.GetString(ns.ReadFile("stage.tmp", 1024)) ==
+                    "relative-create-write-flush-read", "Relative read-back mismatch.");
+                MustReject(() => ns.CreateNewFile("stage.tmp", stagedBytes), "create must not overwrite an existing leaf");
+                Check(System.Text.Encoding.UTF8.GetString(ns.ReadFile("stage.tmp", 1024)) ==
+                    "relative-create-write-flush-read", "Create collision modified existing content.");
+                ns.DeleteByIdentity("stage.tmp", stagedIdentity);
+                Check(!File.Exists(Path.Combine(destinationDir, "stage.tmp")), "Relative create cleanup failed.");
+
                 MustReject(() => ns.RenameNoReplace("source.mo", "renamed.mo", new string('0', 40)),
                     "wrong source identity");
                 Check(File.Exists(source) && !File.Exists(destination), "Identity mismatch mutated namespace.");
