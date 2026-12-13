@@ -7,7 +7,11 @@ permissions:
   contents: read
 jobs:
   windows-prototype:
-    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2022, windows-2025]
+    runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
       - name: Compile isolated test harness
