@@ -121,11 +121,25 @@ internal sealed class MockNamedPipeServer
                 System.Threading.Tasks.TaskCreationOptions.LongRunning,
                 System.Threading.Tasks.TaskScheduler.Default);
 
-            if (!readTask.Wait(timeoutMilliseconds))
+            bool completed;
+            try
+            {
+                completed = readTask.Wait(timeoutMilliseconds);
+            }
+            catch (AggregateException ex)
+            {
+                if (cancellationToken.IsCancellationRequested)
+                    throw new OperationCanceledException("Mock pipe response wait was cancelled.", ex, cancellationToken);
+                throw ex.Flatten().InnerExceptions[0];
+            }
+
+            if (!completed)
             {
                 try { client.Dispose(); } catch { }
+                try { readTask.Wait(1000); } catch { }
                 throw new TimeoutException("Timed out waiting for mock pipe response.");
             }
+
             cancellationToken.ThrowIfCancellationRequested();
             responseJson = readTask.Result;
         }
