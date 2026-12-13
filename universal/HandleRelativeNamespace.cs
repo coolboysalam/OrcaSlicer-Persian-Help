@@ -95,7 +95,9 @@ internal sealed class HandleRelativeNamespace : IDisposable
             int rootOffset = IntPtr.Size == 8 ? 8 : 4;
             int lengthOffset = rootOffset + IntPtr.Size;
             int nameOffset = lengthOffset + 4;
-            int total = nameOffset + name.Length;
+            // Reserve the complete fixed FILE_RENAME_INFO structure (including its
+            // trailing WCHAR slot/alignment) plus the variable name payload.
+            int total = nameOffset + name.Length + 4;
             IntPtr buffer = Marshal.AllocHGlobal(total);
             try
             {
