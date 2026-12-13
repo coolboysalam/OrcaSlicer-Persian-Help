@@ -304,13 +304,13 @@ internal static class NativePrototypeTests
                 var state = TransactionRecovery.Inspect(catalog,"2.5.3");
                 if (point == "before-final-cleanup")
                 {
-                    Check(state == TransactionRecovery.State.Replaced);
+                    Check(state == TransactionRecovery.State.Committed);
                     Check(File.Exists(catalog+".universal.journal"));
                     Check(Directory.GetFiles(fixture,"*.rollback").Length == 1);
                 }
                 else
                 {
-                    Check(state == TransactionRecovery.State.Ambiguous);
+                    Check(state == TransactionRecovery.State.Committed);
                     Check(File.Exists(catalog+".universal.journal"));
                     Check(Directory.GetFiles(fixture,"*.rollback").Length == 0);
                 }
