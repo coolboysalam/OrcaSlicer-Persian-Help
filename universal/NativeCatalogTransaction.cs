@@ -23,7 +23,14 @@ internal static class NativeCatalogTransaction
         using (var file = new VerifiedReadHandle(path))
             return file.Identity == identity && Hash(file.ReadVerified(Limit)) == Hash(original);
     }
-    private static void WriteDurable(string path, byte[] bytes)\n    {\n        string temp = path + "." + Guid.NewGuid().ToString("N") + ".tmp";\n        using (var stream = new FileStream(temp,FileMode.CreateNew,FileAccess.Write,FileShare.None,4096,FileOptions.WriteThrough))\n        { stream.Write(bytes,0,bytes.Length); stream.Flush(true); }\n        try { if (File.Exists(path)) File.Replace(temp,path,null); else File.Move(temp,path); }\n        finally { if (File.Exists(temp)) File.Delete(temp); }\n    }\n    private static void WriteNew(string path, byte[] bytes)
+    private static void WriteDurable(string path, byte[] bytes)
+    {
+        string temp = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
+        using (var stream = new FileStream(temp,FileMode.CreateNew,FileAccess.Write,FileShare.None,4096,FileOptions.WriteThrough))
+        { stream.Write(bytes,0,bytes.Length); stream.Flush(true); }
+        try { if (File.Exists(path)) File.Replace(temp,path,null); else File.Move(temp,path); }
+        finally { if (File.Exists(temp)) File.Delete(temp); }
+    }
     {
         using (var f = new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.None))
         {
