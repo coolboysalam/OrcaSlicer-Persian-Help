@@ -20,8 +20,10 @@ internal static class CommitMarker
         using (var sha = SHA256.Create())
             return Encoding.ASCII.GetBytes(body + BitConverter.ToString(sha.ComputeHash(Encoding.ASCII.GetBytes(body))).Replace("-","") + "\n");
     }
-    internal static byte[] Encode(string version, string token, string targetHash) =>
-        Canonical(version,token,targetHash);
+    internal static byte[] Encode(string version, string token, string targetHash)
+    {
+        return Canonical(version,token,targetHash);
+    }
     internal static string[] Decode(byte[] bytes)
     {
         if (bytes == null || bytes.Length > 256 || bytes.Length == 0)
