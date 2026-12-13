@@ -124,6 +124,7 @@ internal static class LocalTransactionKeyStore
         DirectorySecurity security = new DirectorySecurity();
         security.SetAccessRuleProtection(true,false);
         SecurityIdentifier user = WindowsIdentity.GetCurrent().User;
+        security.SetOwner(user);
         security.AddAccessRule(new FileSystemAccessRule(user,FileSystemRights.FullControl,
             InheritanceFlags.ContainerInherit | InheritanceFlags.ObjectInherit,
             PropagationFlags.None,AccessControlType.Allow));
@@ -155,6 +156,7 @@ internal static class LocalTransactionKeyStore
         FileSecurity security = new FileSecurity();
         security.SetAccessRuleProtection(true,false);
         SecurityIdentifier user = WindowsIdentity.GetCurrent().User;
+        security.SetOwner(user);
         security.AddAccessRule(new FileSystemAccessRule(user,FileSystemRights.FullControl,
             AccessControlType.Allow));
         File.SetAccessControl(path,security);
