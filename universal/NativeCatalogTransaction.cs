@@ -31,6 +31,7 @@ internal static class NativeCatalogTransaction
         try { if (File.Exists(path)) File.Replace(temp,path,null); else File.Move(temp,path); }
         finally { if (File.Exists(temp)) File.Delete(temp); }
     }
+    private static void WriteNew(string path, byte[] bytes)
     {
         using (var f = new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.None))
         {
