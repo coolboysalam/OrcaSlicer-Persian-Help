@@ -328,6 +328,57 @@ internal static class TransactionRecovery
             RecoverFixture(target,"2.5.3");
             if (!Equal(InspectHash(target,false),oldHash) || File.Exists(target+".universal.journal"))
                 throw new IOException("Unchanged recovery failed.");
+            // Authenticated recovery prototype: prepared, replaced, committed and idempotent paths.
+            string authRoot = Path.Combine(root,"authenticated");
+            Directory.CreateDirectory(authRoot);
+            string authTarget = Path.Combine(authRoot,"OrcaSlicer.mo");
+            string authToken = Guid.NewGuid().ToString("N");
+            byte[] authOld = System.Text.Encoding.ASCII.GetBytes("auth-original");
+            byte[] authNew = System.Text.Encoding.ASCII.GetBytes("auth-translated");
+            string authOldHash, authNewHash;
+            using (var sha = SHA256.Create())
+            {
+                authOldHash = BitConverter.ToString(sha.ComputeHash(authOld)).Replace("-","");
+                authNewHash = BitConverter.ToString(sha.ComputeHash(authNew)).Replace("-","");
+            }
+            string authJournal = authTarget+".universal.journal";
+            string authStage = authTarget+"."+authToken+".stage";
+            string authRollback = authTarget+"."+authToken+".rollback";
+            File.WriteAllBytes(authTarget,authOld);
+            File.WriteAllBytes(authJournal,LocalAuthenticatedRecordStore.Create(null,"JOURNAL","2.5.3",
+                authToken,authOldHash,authNewHash));
+            File.WriteAllBytes(authStage,authNew);
+            if (RecoverAuthenticatedPrototype(authTarget,"2.5.3") != State.Prepared ||
+                !Equal(InspectHash(authTarget,false),authOldHash) || File.Exists(authStage) || File.Exists(authJournal))
+                throw new IOException("Authenticated prepared recovery failed.");
+            if (RecoverAuthenticatedPrototype(authTarget,"2.5.3") != State.NotStarted)
+                throw new IOException("Authenticated recovery idempotency failed.");
+
+            File.WriteAllBytes(authJournal,LocalAuthenticatedRecordStore.Create(null,"JOURNAL","2.5.3",
+                authToken,authOldHash,authNewHash));
+            File.WriteAllBytes(authStage,authNew);
+            File.Replace(authStage,authTarget,authRollback);
+            if (RecoverAuthenticatedPrototype(authTarget,"2.5.3") != State.Replaced ||
+                !Equal(InspectHash(authTarget,false),authOldHash) || File.Exists(authRollback) || File.Exists(authJournal))
+                throw new IOException("Authenticated replaced-state rollback failed.");
+            if (RecoverAuthenticatedPrototype(authTarget,"2.5.3") != State.NotStarted)
+                throw new IOException("Authenticated rollback idempotency failed.");
+
+            File.WriteAllBytes(authJournal,LocalAuthenticatedRecordStore.Create(null,"JOURNAL","2.5.3",
+                authToken,authOldHash,authNewHash));
+            File.WriteAllBytes(authStage,authNew);
+            File.Replace(authStage,authTarget,authRollback);
+            File.WriteAllBytes(authTarget+".universal.commit",LocalAuthenticatedRecordStore.Create(null,"COMMIT",
+                "2.5.3",authToken,authOldHash,authNewHash));
+            if (RecoverAuthenticatedPrototype(authTarget,"2.5.3") != State.Committed ||
+                !Equal(InspectHash(authTarget,false),authNewHash) || File.Exists(authRollback) || File.Exists(authJournal))
+                throw new IOException("Authenticated committed cleanup failed.");
+            if (RecoverAuthenticatedPrototype(authTarget,"2.5.3") != State.Committed)
+                throw new IOException("Authenticated committed idempotency failed.");
+            Console.WriteLine("AUTHENTICATED_RECOVERY_PREPARED_PASS");
+            Console.WriteLine("AUTHENTICATED_RECOVERY_ROLLBACK_PASS");
+            Console.WriteLine("AUTHENTICATED_RECOVERY_COMMIT_CLEANUP_PASS");
+            Console.WriteLine("AUTHENTICATED_RECOVERY_IDEMPOTENCY_PASS");
             Console.WriteLine("RECOVERY_EXECUTION_FIXTURE_PASS");
         }
         finally { Directory.Delete(root,true); }
