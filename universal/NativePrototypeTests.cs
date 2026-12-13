@@ -122,6 +122,43 @@ internal static class NativePrototypeTests
                 Console.WriteLine("PROCESS_CRASH_FIXTURE_PASS " + point);
             } finally { Directory.Delete(fixture,true); }
         }
+        foreach (string recordKind in new[]{"journal","commit"})
+        {
+            string fixture = Path.Combine(Path.GetTempPath(),Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(fixture);
+            try
+            {
+                string target = Path.Combine(fixture,"OrcaSlicer.mo");
+                File.WriteAllText(target,"original",Encoding.ASCII);
+                string crashPoint = recordKind == "journal" ? "after-replace" : "after-commit-marker";
+                using (var child = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo {
+                    FileName = System.Reflection.Assembly.GetExecutingAssembly().Location,
+                    Arguments = "--crash-fixture " + crashPoint, WorkingDirectory = fixture,
+                    UseShellExecute = false, CreateNoWindow = true
+                }))
+                {
+                    if (!child.WaitForExit(30000)) { child.Kill(); child.WaitForExit(); throw new IOException("Tamper fixture timed out."); }
+                    Check(child.ExitCode != 0 && child.ExitCode != 2 && child.ExitCode != 3);
+                }
+                string recordPath = target + (recordKind == "journal" ? ".universal.journal" : ".universal.commit");
+                Check(File.Exists(recordPath));
+                byte[] record = File.ReadAllBytes(recordPath);
+                Check(record.Length > 32);
+                record[record.Length-3] = (byte)(record[record.Length-3] == (byte)'0' ? '1' : '0');
+                File.WriteAllBytes(recordPath,record);
+                byte[] targetBefore = File.ReadAllBytes(target);
+                Check(TransactionRecovery.Inspect(target,"2.5.3") == TransactionRecovery.State.Ambiguous);
+                Check(System.Linq.Enumerable.SequenceEqual(targetBefore,File.ReadAllBytes(target)));
+                Check(File.Exists(recordPath));
+                Check(File.Exists(target+".universal.journal"));
+                Check(Directory.GetFiles(fixture,"*.rollback").Length == (recordKind == "journal" || recordKind == "commit" ? 1 : 0));
+                Reject(() => NativeCatalogTransaction.Execute(target,"2.5.3",Encoding.ASCII.GetBytes("translated"),false));
+                Check(System.Linq.Enumerable.SequenceEqual(targetBefore,File.ReadAllBytes(target)));
+                Check(File.Exists(recordPath) && File.Exists(target+".universal.journal"));
+                Console.WriteLine("AUTHENTICATED_" + recordKind.ToUpperInvariant() + "_TAMPER_FAIL_CLOSED_PASS");
+            }
+            finally { Directory.Delete(fixture,true); }
+        }
         if (args.Length != 1) throw new ArgumentException("Expected generated package directory.");
         string packageRoot = Path.GetFullPath(args[0]);
         byte[] manifest = File.ReadAllBytes(Path.Combine(packageRoot,"manifest-preview.json"));
