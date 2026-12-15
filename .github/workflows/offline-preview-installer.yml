@@ -57,6 +57,17 @@ jobs:
           $ErrorActionPreference = 'Stop'
           & powershell.exe -NoProfile -STA -File universal/Offline-Preview-GUI.ps1 -SelfTest
           if ($LASTEXITCODE) { throw 'GUI self-test failed' }
+      - name: Compile native launcher and test packaged layout
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $csc = Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'
+          & $csc /nologo /target:winexe /platform:x64 /reference:System.Windows.Forms.dll /out:universal/Offline-Preview-Launcher.exe universal/Offline-Preview-Launcher.cs
+          if ($LASTEXITCODE) { throw 'Launcher compilation failed' }
+          Copy-Item universal/manifest-preview.json universal/manifest.json -Force
+          $p = Start-Process -FilePath (Resolve-Path universal/Offline-Preview-Launcher.exe) -ArgumentList '--self-test' -Wait -PassThru
+          Get-Content universal/launcher.log
+          if ($p.ExitCode -ne 0) { throw 'Native launcher self-test failed' }
       - name: Compile preview setup
         shell: pwsh
         run: |
@@ -67,9 +78,20 @@ jobs:
           if ($LASTEXITCODE) { throw 'Setup build failed' }
           $exe = Get-Item universal/dist/OrcaSlicer-Persian-Help-Universal-V4-Offline-Preview.exe
           Get-FileHash -LiteralPath $exe.FullName -Algorithm SHA256 | Format-List | Out-File universal/dist/SHA256.txt
+      - name: Test installed setup and launcher
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $dir = Join-Path $env:RUNNER_TEMP 'Orca Offline Preview Installed'
+          $exe = Resolve-Path universal/dist/OrcaSlicer-Persian-Help-Universal-V4-Offline-Preview.exe
+          $p = Start-Process -FilePath $exe -ArgumentList "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /DIR=""$dir""" -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "Setup failed: $($p.ExitCode)" }
+          $p = Start-Process -FilePath (Join-Path $dir 'Offline-Preview-Launcher.exe') -ArgumentList '--self-test' -Wait -PassThru
+          Get-Content (Join-Path $dir 'launcher.log')
+          if ($p.ExitCode -ne 0) { throw 'Installed launcher self-test failed' }
       - uses: actions/upload-artifact@v4
         with:
-          name: universal-v4-offline-preview-setup
+          name: universal-v4-offline-preview-setup-r2
           if-no-files-found: error
           path: |
             universal/dist/OrcaSlicer-Persian-Help-Universal-V4-Offline-Preview.exe
