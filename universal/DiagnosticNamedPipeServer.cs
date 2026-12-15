@@ -93,6 +93,7 @@ internal sealed class DiagnosticNamedPipeServer : IDisposable
             var connect = pipe.BeginWaitForConnection(null, null);
             Await(connect);
             pipe.EndWaitForConnection(connect);
+            pipe.ReadMode = PipeTransmissionMode.Message;
             byte[] frame = new byte[16389];
             int count = 0;
             do
