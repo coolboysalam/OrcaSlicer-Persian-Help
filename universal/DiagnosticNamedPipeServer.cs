@@ -16,6 +16,36 @@ internal sealed class DiagnosticNamedPipeServer : IDisposable
     private readonly Stopwatch clock = Stopwatch.StartNew();
     private readonly int timeout;
     private bool used;
+    private readonly SecurityIdentifier expectedSid;
+    private readonly uint expectedSession;
+
+    [DllImport("advapi32.dll", SetLastError = true)]
+    private static extern bool GetTokenInformation(IntPtr token, int informationClass,
+        out uint information, int informationLength, out int returnLength);
+
+    private static uint TokenSession(WindowsIdentity identity)
+    {
+        uint session;
+        int length;
+        if (!GetTokenInformation(identity.Token, 12, out session, sizeof(uint), out length) || length != sizeof(uint))
+            throw new UnauthorizedAccessException("Cannot verify token session.");
+        return session;
+    }
+
+    private void VerifyClientIdentity()
+    {
+        bool verified = false;
+        pipe.RunAsClient(delegate {
+            using (var identity = WindowsIdentity.GetCurrent(true))
+            {
+                if (identity != null && identity.User != null && expectedSid.Equals(identity.User) &&
+                    TokenSession(identity) == expectedSession &&
+                    !new WindowsPrincipal(identity).IsInRole(WindowsBuiltInRole.Administrator))
+                    verified = true;
+            }
+        });
+        if (!verified) throw new UnauthorizedAccessException("Diagnostic client identity mismatch.");
+    }
     internal string Name { get; private set; }
 
     [StructLayout(LayoutKind.Sequential)]
@@ -43,6 +73,9 @@ internal sealed class DiagnosticNamedPipeServer : IDisposable
         {
             if (new WindowsPrincipal(identity).IsInRole(WindowsBuiltInRole.Administrator))
                 throw new InvalidOperationException("Diagnostic server must run unelevated.");
+            expectedSid = identity.User;
+            if (expectedSid == null) throw new UnauthorizedAccessException("Missing server SID.");
+            expectedSession = TokenSession(identity);
             security.AddAccessRule(new PipeAccessRule(identity.User,
                 PipeAccessRights.ReadWrite, AccessControlType.Allow));
         }
@@ -105,6 +138,7 @@ internal sealed class DiagnosticNamedPipeServer : IDisposable
                 count += n;
                 if (count > 16388) throw new FormatException("Oversized frame.");
             } while (!pipe.IsMessageComplete);
+            VerifyClientIdentity();
             if (count < 5) throw new FormatException("Missing frame.");
             uint size = (uint)frame[0] | ((uint)frame[1] << 8) |
                 ((uint)frame[2] << 16) | ((uint)frame[3] << 24);
