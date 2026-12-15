@@ -1,0 +1,77 @@
+name: Universal offline preview installer
+on:
+  push:
+    branches: [universal-v4-offline-preview]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Extract legacy catalogs
+        run: python universal/prepare_legacy.py
+      - name: Compare upstream catalogs
+        shell: pwsh
+        run: |
+          foreach ($v in @('2.5.0','2.5.1','2.5.2','2.5.3')) {
+            Invoke-WebRequest "https://raw.githubusercontent.com/OrcaSlicer/OrcaSlicer/v$v/localization/i18n/OrcaSlicer.pot" -OutFile "universal/$v.pot"
+          }
+          foreach ($v in @('2.5.1','2.5.2','2.5.3')) {
+            python universal/audit_catalog.py universal/2.5.0.pot "universal/$v.pot" universal/payloads/2.5.0/OrcaSlicer.mo --report "universal/audit-$v.json"
+            if ($LASTEXITCODE) { throw "Audit failed: $v" }
+          }
+      - name: Build preview catalogs
+        run: python universal/build_preview.py
+      - name: Audit Persian placeholders
+        run: python universal/audit_placeholders.py
+      - name: Audit upstream tooltip source
+        shell: pwsh
+        run: |
+          Invoke-WebRequest "https://raw.githubusercontent.com/OrcaSlicer/OrcaSlicer/v2.5.3/src/libslic3r/PrintConfig.cpp" -OutFile universal/PrintConfig-2.5.3.cpp
+          python universal/audit_source.py
+          if ($LASTEXITCODE) { throw 'Source audit failed' }
+      - name: Build isolated GUI candidate
+        run: python universal/build_gui_candidate.py
+      - name: Audit older exact-version GUI candidates
+        shell: pwsh
+        run: |
+          foreach ($v in @('2.4.2','2.5.0','2.5.1','2.5.2')) {
+            Invoke-WebRequest "https://raw.githubusercontent.com/OrcaSlicer/OrcaSlicer/v$v/localization/i18n/OrcaSlicer.pot" -OutFile "universal/$v.pot"
+            Invoke-WebRequest "https://raw.githubusercontent.com/OrcaSlicer/OrcaSlicer/v$v/src/libslic3r/PrintConfig.cpp" -OutFile "universal/PrintConfig-$v.cpp"
+            python universal/audit_source.py $v
+            if ($LASTEXITCODE) { throw "Source audit failed: $v" }
+            python universal/build_gui_candidate.py $v
+            if ($LASTEXITCODE) { throw "GUI candidate audit failed: $v" }
+          }
+      - name: Generate preview manifest
+        run: python universal/prepare_manifest.py
+      - name: Validate GUI
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          & powershell.exe -NoProfile -STA -File universal/Offline-Preview-GUI.ps1 -SelfTest
+          if ($LASTEXITCODE) { throw 'GUI self-test failed' }
+      - name: Compile preview setup
+        shell: pwsh
+        run: |
+          choco install innosetup --yes --no-progress
+          if ($LASTEXITCODE) { throw 'Inno Setup installation failed' }
+          $compiler = Join-Path ([Environment]::GetEnvironmentVariable('ProgramFiles(x86)')) 'Inno Setup 6/ISCC.exe'
+          & $compiler universal/Offline-Preview.iss
+          if ($LASTEXITCODE) { throw 'Setup build failed' }
+          $exe = Get-Item universal/dist/OrcaSlicer-Persian-Help-Universal-V4-Offline-Preview.exe
+          Get-FileHash -LiteralPath $exe.FullName -Algorithm SHA256 | Format-List | Out-File universal/dist/SHA256.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: universal-v4-offline-preview-setup
+          if-no-files-found: error
+          path: |
+            universal/dist/OrcaSlicer-Persian-Help-Universal-V4-Offline-Preview.exe
+            universal/dist/SHA256.txt
+            universal/manifest-preview.json
