@@ -1,0 +1,29 @@
+{
+  "schema": 1,
+  "installerVersion": "4.0.0-dev",
+  "maintainer": "Omid Taheri (coolboysalam)",
+  "versions": {
+    "2.4.2": {
+      "legacyPackage": "V2",
+      "status": "pending-integration"
+    },
+    "2.5.0": {
+      "legacyPackage": "V3.5",
+      "status": "pending-integration"
+    },
+    "2.5.1": {
+      "status": "pending-audit"
+    },
+    "2.5.2": {
+      "status": "pending-audit"
+    },
+    "2.5.3": {
+      "status": "pending-audit"
+    }
+  },
+  "policy": {
+    "exactVersionOnly": true,
+    "requireSha256": true,
+    "allowUnknownVersion": false
+  }
+}

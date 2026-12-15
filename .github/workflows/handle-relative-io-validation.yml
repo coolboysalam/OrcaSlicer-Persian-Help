@@ -1,0 +1,93 @@
+name: Handle-relative namespace prototype validation
+on:
+  push:
+    branches: [step-7-42-handle-relative-io]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  windows-prototype:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2022, windows-2025]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compile isolated test harness
+        shell: pwsh
+        run: |
+          & (Join-Path $env:GITHUB_WORKSPACE "universal/Build-HandleRelativeHarness.ps1") -OutputPath (Join-Path $env:RUNNER_TEMP "HandleRelativeNamespaceTests.exe")
+          if ($LASTEXITCODE) { throw "Handle-relative prototype compilation failed" }
+      - name: Run Win32 rename parameter matrix
+        shell: pwsh
+        run: |
+          $csc = "$env:WINDIR/Microsoft.NET/Framework64/v4.0.30319/csc.exe"
+          $root = Join-Path $env:GITHUB_WORKSPACE "universal"
+          $exe = Join-Path $env:RUNNER_TEMP "RenameNativeDiagnostics.exe"
+          & $csc /nologo /target:exe /platform:x64 /main:RenameNativeDiagnostics "/out:$exe" (Join-Path $root "RenameNativeDiagnostics.cs")
+          if ($LASTEXITCODE) { throw "Rename diagnostic compilation failed" }
+          & "$exe"
+          if ($LASTEXITCODE) { throw "Rename diagnostic harness failed" }
+      - name: Run namespace safety tests
+        shell: pwsh
+        run: |
+          & "$env:RUNNER_TEMP/HandleRelativeNamespaceTests.exe"
+          if ($LASTEXITCODE) { throw "Handle-relative namespace tests failed" }
+      - name: Run DPAPI cross-user isolation test
+        shell: pwsh
+        run: |
+          & (Join-Path $env:GITHUB_WORKSPACE "universal/Test-DpapiCrossUser.ps1") -TestExecutable (Join-Path $env:RUNNER_TEMP "HandleRelativeNamespaceTests.exe")
+          if ($LASTEXITCODE) { throw "DPAPI cross-user isolation test failed" }
+      - name: Run strict GUI-helper protocol contract tests
+        shell: pwsh
+        run: |
+          & (Join-Path $env:GITHUB_WORKSPACE "universal/Test-HelperProtocolContract.ps1") -OutputPath (Join-Path $env:RUNNER_TEMP "HelperProtocolContractTests.exe")
+          if ($LASTEXITCODE) { throw "GUI-helper protocol contract tests failed" }
+      - name: Run strict GUI-helper response contract tests
+        shell: pwsh
+        run: |
+          & (Join-Path $env:GITHUB_WORKSPACE "universal/Test-HelperProtocolResponseContract.ps1") -OutputPath (Join-Path $env:RUNNER_TEMP "HelperProtocolResponseContractTests.exe")
+          if ($LASTEXITCODE) { throw "GUI-helper response contract tests failed" }
+      - name: Run non-privileged mock named-pipe transport tests
+        shell: pwsh
+        run: |
+          & (Join-Path $env:GITHUB_WORKSPACE "universal/Test-MockNamedPipeTransport.ps1") -OutputPath (Join-Path $env:RUNNER_TEMP "MockNamedPipeTransportTests.exe")
+          if ($LASTEXITCODE) { throw "Mock named-pipe transport tests failed" }
+      - name: Run native remote-pipe policy probe
+        shell: pwsh
+        run: |
+          & (Join-Path $env:GITHUB_WORKSPACE "universal/Test-NativeRemotePipePolicy.ps1") -OutputPath (Join-Path $env:RUNNER_TEMP "NativeRemotePipePolicyTests.exe")
+          if ($LASTEXITCODE) { throw "Native remote-pipe policy test failed" }
+      - name: Validate GUI mock bridge and PowerShell syntax
+        shell: pwsh
+        run: |
+          foreach ($file in @("Universal-GUI.ps1","Invoke-MockHelperGuiTest.ps1")) {
+            $path = Join-Path $env:GITHUB_WORKSPACE ("universal/" + $file)
+            $tokens = $null
+            $errors = $null
+            [System.Management.Automation.Language.Parser]::ParseFile($path,[ref]$tokens,[ref]$errors) | Out-Null
+            if ($errors.Count) { throw ("PowerShell syntax failed for " + $file + ": " + ($errors | Out-String)) }
+          }
+          $gui = Get-Content (Join-Path $env:GITHUB_WORKSPACE "universal/Universal-GUI.ps1") -Raw
+          if ($gui -notmatch '\$buttons\.mock\.Add_Click' -or $gui -notmatch 'Invoke-MockHelperGuiTest\.ps1') {
+            throw "Bilingual GUI mock-helper action is not wired."
+          }
+          if ($gui -notmatch '\$buttons\.install\.Enabled = \$false' -or
+              $gui -notmatch '\$buttons\.restore\.Enabled = \$false' -or
+              $gui -notmatch '\$buttons\.updates\.Enabled = \$false') {
+            throw "Production install/restore/update release gate was changed."
+          }
+      - name: Run GUI mock-helper communication bridge
+        shell: pwsh
+        run: |
+          $result = & (Join-Path $env:GITHUB_WORKSPACE "universal/Invoke-MockHelperGuiTest.ps1") -Language en
+          if (-not $result.Success -or $result.Elevated -or $result.ProductionHelperLaunched -or $result.Mode -ne "mock-only") {
+            throw "GUI mock-helper bridge did not remain non-privileged and mock-only."
+          }
+          Write-Output $result.Message
+      - name: Run bilingual GUI self-test with production actions disabled
+        shell: pwsh
+        run: |
+          & powershell.exe -NoProfile -ExecutionPolicy Bypass -STA -File (Join-Path $env:GITHUB_WORKSPACE "universal/Universal-GUI.ps1") -SelfTest
+          if ($LASTEXITCODE) { throw "Bilingual GUI self-test failed." }
