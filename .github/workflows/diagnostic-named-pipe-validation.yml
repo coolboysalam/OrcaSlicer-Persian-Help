@@ -1,0 +1,85 @@
+name: Diagnostic named pipe validation
+on:
+  push:
+    branches: [step-7-43-4-named-pipe-server]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  diagnostic:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2022, windows-2025]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate protocol and production gates
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          & ./universal/Test-HelperProtocolContract.ps1
+          & ./universal/Test-HelperProtocolResponseContract.ps1
+          & ./universal/Test-NativeRemotePipePolicy.ps1
+          $gui = Get-Content ./universal/Universal-GUI.ps1 -Raw
+          foreach ($action in @('install','restore','updates')) {
+            if ($gui -notmatch ('\$buttons\.' + $action + '\.Enabled\s*=\s*\$false')) {
+              throw "Production gate missing: $action"
+            }
+          }
+      - name: Run real diagnostic pipe under dedicated standard account
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $principal = [Security.Principal.WindowsPrincipal]::new([Security.Principal.WindowsIdentity]::GetCurrent())
+          if (-not $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {
+            & ./universal/Test-DiagnosticNamedPipeServer.ps1
+            return
+          }
+          $suffix = [guid]::NewGuid().ToString('N').Substring(0,12)
+          $user = 'OrcaCI-' + $suffix
+          $task = 'OrcaPipeCI-' + $suffix
+          $root = Join-Path $env:PUBLIC $task
+          $password = 'Aa1!' + [guid]::NewGuid().ToString('N') + [guid]::NewGuid().ToString('N')
+          $secure = ConvertTo-SecureString $password -AsPlainText -Force
+          try {
+            New-LocalUser -Name $user -Password $secure -AccountNeverExpires | Out-Null
+            New-Item -ItemType Directory -Path $root | Out-Null
+            $account = "$env:COMPUTERNAME\$user"
+            & icacls.exe $root /grant "$($account):(OI)(CI)M" | Out-Null
+            if ($LASTEXITCODE) { throw 'Test directory ACL failed' }
+            foreach ($file in @('HelperProtocolContract.cs','HelperProtocolResponseContract.cs','DiagnosticNamedPipeServer.cs','DiagnosticNamedPipeServerTests.cs','Test-DiagnosticNamedPipeServer.ps1')) {
+              Copy-Item -LiteralPath (Join-Path $env:GITHUB_WORKSPACE "universal/$file") -Destination $root
+            }
+            $script = Join-Path $root 'run.ps1'
+            @'
+          $ErrorActionPreference = 'Stop'
+          try {
+            $env:TEMP = $PSScriptRoot
+            & (Join-Path $PSScriptRoot 'Test-DiagnosticNamedPipeServer.ps1') *> (Join-Path $PSScriptRoot 'result.txt')
+            Add-Content (Join-Path $PSScriptRoot 'result.txt') 'CI_PIPE_SUCCESS'
+            exit 0
+          } catch {
+            Add-Content (Join-Path $PSScriptRoot 'result.txt') ($_ | Out-String)
+            exit 1
+          }
+          '@ | Set-Content -LiteralPath $script
+            $action = New-ScheduledTaskAction -Execute 'powershell.exe' -Argument ('-NoProfile -NonInteractive -File "' + $script + '"')
+            Register-ScheduledTask -TaskName $task -Action $action -User $account -Password $password -RunLevel Limited | Out-Null
+            Start-ScheduledTask -TaskName $task
+            $deadline = (Get-Date).AddMinutes(3)
+            $log = Join-Path $root 'result.txt'
+            do {
+              Start-Sleep -Seconds 2
+              if ((Get-Date) -gt $deadline) { throw 'Standard-user diagnostic task timeout' }
+            } until ((Get-ScheduledTask -TaskName $task).State -ne 'Running' -and (Test-Path -LiteralPath $log))
+            $result = Get-Content -LiteralPath $log -Raw
+            Write-Output $result
+            if ((Get-ScheduledTaskInfo -TaskName $task).LastTaskResult -ne 0 -or $result -notmatch 'DIAGNOSTIC_NAMED_PIPE_SERVER_TESTS_PASS: 10' -or $result -notmatch 'CI_PIPE_SUCCESS') { throw 'Diagnostic validation failed' }
+          } finally {
+            Stop-ScheduledTask -TaskName $task -ErrorAction SilentlyContinue
+            Unregister-ScheduledTask -TaskName $task -Confirm:$false -ErrorAction SilentlyContinue
+            Remove-LocalUser -Name $user -ErrorAction SilentlyContinue
+            Remove-Item -LiteralPath $root -Recurse -Force -ErrorAction SilentlyContinue
+          }

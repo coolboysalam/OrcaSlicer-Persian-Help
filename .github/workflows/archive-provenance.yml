@@ -1,0 +1,41 @@
+name: Legacy archive provenance
+on:
+  push:
+    branches: [universal-v4]
+    paths: ['.github/workflows/archive-provenance.yml', 'packages/**']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  inventory:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Inspect ZIP members
+        shell: bash
+        run: |
+          python - <<'PY'
+          import zipfile, hashlib, json, pathlib
+          report = []
+          for p in sorted(pathlib.Path('packages').glob('*.zip')):
+              archive = {'archive': str(p), 'sha256': hashlib.sha256(p.read_bytes()).hexdigest(), 'members': []}
+              with zipfile.ZipFile(p) as z:
+                  if sum(i.file_size for i in z.infolist()) > 100*1024*1024:
+                      raise ValueError('Archive exceeds audit limit')
+                  for i in z.infolist():
+                      if i.is_dir(): continue
+                      b = z.read(i)
+                      row = {'name': i.filename, 'size': len(b), 'sha256': hashlib.sha256(b).hexdigest()}
+                      if any(s in pathlib.PurePosixPath(i.filename).name.lower() for s in ('license','licence','notice','copyright','readme')):
+                          row['notice_excerpt'] = b[:8192].decode('utf-8', errors='replace')
+                      archive['members'].append(row)
+              report.append(archive)
+          if len(report) != 2: raise ValueError('Expected two legacy archives')
+          pathlib.Path('archive-provenance.json').write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding='utf-8')
+          print(json.dumps(report, ensure_ascii=False))
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: legacy-archive-provenance
+          path: archive-provenance.json
+          if-no-files-found: error

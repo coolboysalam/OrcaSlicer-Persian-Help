@@ -1,0 +1,12 @@
+{
+  "schema": 1,
+  "base": "2.5.0",
+  "target": "2.5.3",
+  "translations": {
+    "Physical position on the bed where tool T1 is located. Determines how tool indices map to bed zones. For single-gantry setups (IDEX) only left/right matters; for dual-gantry setups (IQEX) all four corners are selectable (front = lower Y / near the operator, rear = higher Y / back of machine).": "موقعیت فیزیکی ابزار T1 روی صفحه چاپ. تعیین می‌کند شماره ابزارها چگونه به نواحی صفحه چاپ اختصاص داده شوند. در سیستم‌های تک‌گنتری (IDEX) فقط موقعیت چپ یا راست اهمیت دارد؛ در سیستم‌های دوگنتری (IQEX) هر چهار گوشه قابل انتخاب هستند (جلو = مختصات Y کمتر و نزدیک اپراتور؛ عقب = مختصات Y بیشتر و پشت دستگاه).",
+    "The Type 1 prime tower takes the prime volume from each filament, on its Multimaterial page.": "برج آماده‌سازی نوع ۱ (Prime Tower) حجم آماده‌سازی را از صفحه تنظیمات چندماده‌ای (Multimaterial) هر فیلامنت دریافت می‌کند.",
+    "Drives every sliced path. Always tool 1 — use Tool 1 Position above to choose which corner of the bed it occupies. It cannot be moved from the grid.": "تمام مسیرهای اسلایس‌شده را اجرا می‌کند. همواره ابزار ۱ است؛ با تنظیم Tool 1 Position در بالا، گوشه صفحه چاپ مربوط به آن را انتخاب کنید. امکان جابه‌جایی آن از شبکه وجود ندارد.",
+    "Select wipe tower Type 1 in the printer settings to use this setting.": "برای استفاده از این تنظیم، برج پاک‌سازی نوع ۱ (Wipe Tower) را در تنظیمات پرینتر انتخاب کنید.",
+    "Select wipe tower Type 1 on a printer whose extruder holds more than one nozzle to use this setting.": "برای استفاده از این تنظیم، برج پاک‌سازی نوع ۱ را در پرینتری انتخاب کنید که اکسترودر آن بیش از یک نازل دارد."
+  }
+}
