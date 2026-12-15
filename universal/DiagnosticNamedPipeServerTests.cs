@@ -48,10 +48,24 @@ internal static class DiagnosticNamedPipeServerTests
                     if (valid)
                     {
                         byte[] response = new byte[16389];
-                        var read = client.BeginRead(response, 0, response.Length, null, null);
-                        Check(read.AsyncWaitHandle.WaitOne(5000), "Response deadline");
-                        int n = client.EndRead(read);
-                        Check(n >= 5 && client.IsMessageComplete && BitConverter.ToInt32(response,0) == n-4, "Response frame");
+                        int n = 0;
+                        var deadline = System.Diagnostics.Stopwatch.StartNew();
+                        do
+                        {
+                            var read = client.BeginRead(response, n, response.Length - n, null, null);
+                            Check(read.AsyncWaitHandle.WaitOne(Math.Max(0, 5000 - (int)deadline.ElapsedMilliseconds)), "Response deadline: " + label);
+                            int received = client.EndRead(read);
+                            if (received == 0)
+                            {
+                                worker.Join(1000);
+                                throw new IOException("Response closed: " + label + "; bytes=" + n + "; server=" + failure);
+                            }
+                            n += received;
+                            Check(n <= 16388, "Oversized response");
+                        } while (!client.IsMessageComplete);
+                        Check(n >= 5 && BitConverter.ToInt32(response,0) == n-4,
+                            "Response frame: " + label + "; bytes=" + n + "; declared=" +
+                            (n >= 4 ? BitConverter.ToInt32(response,0) : -1) + "; server=" + failure);
                         var parsed = HelperProtocolResponseContract.Parse(
                             new UTF8Encoding(false,true).GetString(response,4,n-4), id, operation);
                         Check(parsed.Status == "not-ready" && parsed.DiagnosticCode == "transaction-not-ready", "Production gate");
