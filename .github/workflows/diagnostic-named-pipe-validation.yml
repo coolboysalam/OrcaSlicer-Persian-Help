@@ -1,0 +1,76 @@
+name: Diagnostic named pipe validation
+on:
+  push:
+    branches: [step-7-43-4-named-pipe-server]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  diagnostic:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2022, windows-2025]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate protocol and production gates
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          & ./universal/Test-HelperProtocolContract.ps1
+          & ./universal/Test-HelperProtocolResponseContract.ps1
+          & ./universal/Test-NativeRemotePipePolicy.ps1
+          $gui = Get-Content ./universal/Universal-GUI.ps1 -Raw
+          foreach ($action in @('install','restore','updates')) {
+            if ($gui -notmatch ('\$buttons\.' + $action + '\.Enabled\s*=\s*\$false')) {
+              throw "Production gate missing: $action"
+            }
+          }
+      - name: Run real diagnostic pipe as non-elevated user
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $principal = New-Object Security.Principal.WindowsPrincipal([Security.Principal.WindowsIdentity]::GetCurrent())
+          if (-not $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {
+            & ./universal/Test-DiagnosticNamedPipeServer.ps1
+          } else {
+            $name = 'OrcaPipeCI-' + [guid]::NewGuid().ToString('N')
+            $root = Join-Path $env:RUNNER_TEMP $name
+            New-Item -ItemType Directory -Path $root | Out-Null
+            $script = Join-Path $root 'run.ps1'
+            $log = Join-Path $root 'result.txt'
+            $test = Join-Path $env:GITHUB_WORKSPACE 'universal/Test-DiagnosticNamedPipeServer.ps1'
+            @"
+          `$ErrorActionPreference = 'Stop'
+          try {
+            & '$test' *> '$log'
+            Add-Content -LiteralPath '$log' -Value 'CI_PIPE_SUCCESS'
+            exit 0
+          } catch {
+            Add-Content -LiteralPath '$log' -Value (`$_ | Out-String)
+            exit 1
+          }
+          "@ | Set-Content -LiteralPath $script
+            $action = New-ScheduledTaskAction -Execute 'powershell.exe' -Argument ('-NoProfile -NonInteractive -File "' + $script + '"')
+            $user = [Security.Principal.WindowsIdentity]::GetCurrent().Name
+            $taskPrincipal = New-ScheduledTaskPrincipal -UserId $user -LogonType Interactive -RunLevel Limited
+            try {
+              Register-ScheduledTask -TaskName $name -Action $action -Principal $taskPrincipal | Out-Null
+              Start-ScheduledTask -TaskName $name
+              $deadline = (Get-Date).AddMinutes(3)
+              do {
+                Start-Sleep -Seconds 2
+                $state = (Get-ScheduledTask -TaskName $name).State
+                if ((Get-Date) -gt $deadline) { throw 'Diagnostic task timeout' }
+              } until ($state -ne 'Running' -and (Test-Path -LiteralPath $log))
+              $result = Get-Content -LiteralPath $log -Raw
+              Write-Output $result
+              if ($result -notmatch 'DIAGNOSTIC_NAMED_PIPE_SERVER_TESTS_PASS: 10' -or $result -notmatch 'CI_PIPE_SUCCESS') { throw 'Diagnostic validation failed' }
+            } finally {
+              Stop-ScheduledTask -TaskName $name -ErrorAction SilentlyContinue
+              Unregister-ScheduledTask -TaskName $name -Confirm:$false -ErrorAction SilentlyContinue
+              Remove-Item -LiteralPath $root -Recurse -Force
+            }
+          }
