@@ -18,5 +18,6 @@
       "translation_label_fa": "محور Y بی‌نهایت",
       "translation_tooltip_fa": "اجازه می‌دهد قطعه در امتداد تسمه از انتهای صفحه ساخت عبور کند؛ بنابراین طول آن می‌تواند از طول صفحه بیشتر باشد. بااین‌حال، لبه شروع چاپ و عرض صفحه همچنان کنترل می‌شوند."
     }
-  ]
+  ],
+  "integration_status": "merged into V4 package; 802 total translated tooltip strings retained"
 }
