@@ -1,0 +1,49 @@
+{
+  "from": "2.5.0",
+  "to": "2.5.5",
+  "source": "OrcaSlicer/localization/i18n/OrcaSlicer.pot",
+  "counts": {
+    "from": 9851,
+    "to": 9867,
+    "added": 25,
+    "removed": 9
+  },
+  "added": [
+    "Reset the cutting plane, remove connectors, and clear part assignments.",
+    "Unable to create the data directory %1%: %2%",
+    "The Type 1 prime tower takes the prime volume from each filament, on its Multimaterial page.",
+    "OpenGL could not be activated for the 3D view, so it cannot be shown.",
+    "The window is on a display driven by \"%1%\".",
+    "Make sure the display adapter driving this window's display is enabled and its driver is installed and up to date.",
+    "If the computer has more than one graphics card, connecting the monitor to another one may help.",
+    "If the problem remains, close any overlay or screen capture software and try again.",
+    "Drives every sliced path. Always tool 1 — use Tool 1 Position above to choose which corner of the bed it occupies. It cannot be moved from the grid.",
+    "Plate %1%: filament %2% (%3%) has a bed temperature of 0 on the %4%. Filament presets use 0 for plates that do not suit the filament; if you did not set it on purpose, choose another plate.",
+    "Select wipe tower Type 1 in the printer settings to use this setting.",
+    "Select wipe tower Type 1 on a printer whose extruder holds more than one nozzle to use this setting.",
+    "%s: %s",
+    "Do you want to copy the following parameters of %1% to %2%?",
+    "Click the compare button to see the full value.",
+    "Process settings",
+    "Compare the full values",
+    "The extruder printable areas share no common area, so the prime tower cannot be printed.\n",
+    "Tool 1 Position",
+    "Physical position on the bed where tool T1 is located. Determines how tool indices map to bed zones. For single-gantry setups (IDEX) only left/right matters; for dual-gantry setups (IQEX) all four corners are selectable (front = lower Y / near the operator, rear = higher Y / back of machine).",
+    "Lets parts run past the end of the bed along the belt, so they can be longer than the bed. The edge where printing starts and the bed width are still checked.",
+    "Flow calibration",
+    "Editing: %1%   ·   N = look normal to the plane   ·   Confirm or Cancel in the toolbar",
+    "  ·  click a constraint badge to select it",
+    "%1% selected — Delete removes it"
+  ],
+  "removed": [
+    "Reset cutting plane and remove connectors",
+    "Disable spiral vase mode and set bottom shell layers above zero to edit bottom shell thickness.",
+    "Drives every sliced path. Always tool 0 — use Tool 0 Position above to choose which corner of the bed it occupies. It cannot be moved from the grid.",
+    "Tool 0 Position",
+    "Physical position on the bed where tool T0 (index 0) is located. Determines how tool indices map to bed zones. For single-gantry setups (IDEX) only left/right matters; for dual-gantry setups (IQEX) all four corners are selectable (front = lower Y / near the operator, rear = higher Y / back of machine).",
+    "Enable infinite Y axis for belt printers. When enabled, the Y axis build volume limit is effectively removed, allowing objects of any length to be printed along the belt direction.",
+    "Only display printers with changes to printer, filament, and process presets are displayed.",
+    "Only printer names with user printer presets will be displayed, and each preset you choose will be exported as a ZIP archive.",
+    "  ·  click a constraint badge to remove it"
+  ]
+}
