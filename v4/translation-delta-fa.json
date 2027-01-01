@@ -1,0 +1,22 @@
+{
+  "schema_version": 1,
+  "target_orcaslicer": "2.5.5",
+  "base_orcaslicer": "2.5.0",
+  "entries": [
+    {
+      "key": "imex_tool_layout",
+      "source_label_old": "Tool 0 Position",
+      "source_label_new": "Tool 1 Position",
+      "source_tooltip": "Physical position on the bed where tool T1 is located. Determines how tool indices map to bed zones. For single-gantry setups (IDEX) only left/right matters; for dual-gantry setups (IQEX) all four corners are selectable (front = lower Y / near the operator, rear = higher Y / back of machine).",
+      "translation_label_fa": "موقعیت ابزار ۱",
+      "translation_tooltip_fa": "موقعیت فیزیکی ابزار T1 روی صفحه ساخت را مشخص می‌کند. این گزینه تعیین می‌کند شماره ابزارها چگونه به ناحیه‌های صفحه ساخت نگاشت شوند. در سامانه‌های تک‌دروازه‌ای (IDEX)، فقط چپ یا راست اهمیت دارد؛ در سامانه‌های دودروازه‌ای (IQEX)، هر چهار گوشه قابل انتخاب‌اند: جلو یعنی Y کمتر و نزدیک اپراتور، عقب یعنی Y بیشتر و دور از اپراتور."
+    },
+    {
+      "key": "belt_printer_infinite_y",
+      "source_label": "Infinite Y axis",
+      "source_tooltip": "Lets parts run past the end of the bed along the belt, so they can be longer than the bed. The edge where printing starts and the bed width are still checked.",
+      "translation_label_fa": "محور Y بی‌نهایت",
+      "translation_tooltip_fa": "اجازه می‌دهد قطعه در امتداد تسمه از انتهای صفحه ساخت عبور کند؛ بنابراین طول آن می‌تواند از طول صفحه بیشتر باشد. بااین‌حال، لبه شروع چاپ و عرض صفحه همچنان کنترل می‌شوند."
+    }
+  ]
+}
